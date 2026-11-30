@@ -16,6 +16,12 @@ use Tests\Support\IntegrationTestCase;
  */
 class CheckoutTest extends IntegrationTestCase {
 
+	private const PAYMENT_LINK = 'https://pago.qit.nu/checkout?orderId=' . self::QLIRO_ORDER_ID;
+
+	private const EARLIER_QLIRO_ORDER_ID = '7777777';
+
+	private const EARLIER_PAYMENT_LINK = 'https://pago.qit.nu/checkout?orderId=7777777';
+
 	protected ?string $storeProfile = 'se';
 
 	/** @dataProvider provide_carts */
@@ -154,6 +160,131 @@ class CheckoutTest extends IntegrationTestCase {
 			'no confirmation id'      => [ 'qliro_order_confirmation_id' ],
 			'no merchant reference'   => [ 'qliro_one_merchant_reference' ],
 		];
+	}
+
+	public function test_the_redirect_flow_sends_the_customer_to_the_payment_link(): void {
+		$this->haveGatewayCredentials( [ 'checkout_flow' => 'redirect' ] );
+		$order = $this->haveRedirectOrder();
+		$this->willCreateOrder();
+
+		$result = ( new \Qliro_One_Gateway() )->process_payment( $order->get_id() );
+
+		$this->assertSame( [ 'result' => 'success', 'redirect' => self::PAYMENT_LINK ], $result );
+		$order = $this->reload( $order );
+		$this->assertSame( self::QLIRO_ORDER_ID, (string) $order->get_meta( '_qliro_one_order_id' ) );
+		$this->assertSame( self::PAYMENT_LINK, $order->get_meta( '_qliro_one_hpp_url' ) );
+		$this->assertSame( $order->get_order_number(), $order->get_meta( '_qliro_one_merchant_reference' ) );
+
+		$request = $this->gatewayRequestTo( 'merchantapi/orders' );
+		$this->assertRequestMatchesSnapshot(
+			$request,
+			'create-redirect-order',
+			[
+				// Before the order id, which the order number starts with.
+				'<order-number>'    => $order->get_order_number(),
+				'<order-id>'        => (string) $order->get_id(),
+				'<order-key>'       => $order->get_order_key(),
+				'<confirmation-id>' => $order->get_meta( '_qliro_one_order_confirmation_id' ),
+			] + $this->callbackTokensIn( $request )
+		);
+	}
+
+	/** @dataProvider provide_redirect_failures */
+	public function test_the_redirect_flow_keeps_the_customer_on_checkout_when_there_is_no_payment_link( callable $arrange, string $message ): void {
+		$this->haveGatewayCredentials( [ 'checkout_flow' => 'redirect' ] );
+		$order = $this->haveRedirectOrder();
+		$arrange( $this );
+
+		try {
+			ob_start();
+			$result = ( new \Qliro_One_Gateway() )->process_payment( $order->get_id() );
+		} catch ( \Exception $e ) {
+			$result = $e->getMessage();
+		} finally {
+			ob_end_clean();
+		}
+
+		$this->assertSame( $message, $result );
+		$this->assertSame( '', $this->reload( $order )->get_meta( '_qliro_one_hpp_url' ) );
+	}
+
+	/** @return array<string, array{0: callable, 1: string}> */
+	public function provide_redirect_failures(): array {
+		return [
+			'Qliro rejects the order' => [
+				static function ( self $test ): void {
+					$test->willRejectWith( 'merchantapi/orders', 'Invalid order' );
+				},
+				'Invalid order',
+			],
+			'no payment link'         => [
+				static function ( self $test ): void {
+					$test->willCreateOrder( [ 'PaymentLink' => '' ] );
+				},
+				'Could not retrieve the Qliro payment link. Please contact the store administrator.',
+			],
+		];
+	}
+
+	/**
+	 * Placing the same order again must not replace a Qliro order the customer can still pay, or that payment is orphaned.
+	 *
+	 * @dataProvider provide_earlier_qliro_orders
+	 */
+	public function test_placing_the_order_again_reuses_an_open_qliro_order( ?array $earlier, string $expected ): void {
+		$this->haveGatewayCredentials( [ 'checkout_flow' => 'redirect' ] );
+		$order = $this->haveRedirectOrder();
+		$order->update_meta_data( '_qliro_one_order_id', self::EARLIER_QLIRO_ORDER_ID );
+		$order->update_meta_data( '_qliro_one_hpp_url', self::EARLIER_PAYMENT_LINK );
+		$order->update_meta_data( '_qliro_one_order_confirmation_id', 'earlier-confirmation-id' );
+		$order->save();
+
+		if ( null === $earlier ) {
+			$this->willRejectWith( 'merchantapi/orders/' . self::EARLIER_QLIRO_ORDER_ID, 'Not found', 404 );
+		} else {
+			$this->willRetrieveOrder( [ 'OrderId' => (int) self::EARLIER_QLIRO_ORDER_ID ] + $earlier );
+		}
+		$this->willCreateOrder();
+
+		$result = ( new \Qliro_One_Gateway() )->process_payment( $order->get_id() );
+
+		$order    = $this->reload( $order );
+		$redirect = [
+			'reuse'   => self::EARLIER_PAYMENT_LINK,
+			'create'  => self::PAYMENT_LINK,
+			'confirm' => add_query_arg( 'qliro_one_confirm_page', 'earlier-confirmation-id', $order->get_checkout_order_received_url() ),
+		][ $expected ];
+		$this->assertSame( $redirect, $result['redirect'] ?? null );
+		$creates = array_filter(
+			$this->gatewayRequestsTo( 'merchantapi/orders' ),
+			static function ( $request ) {
+				return 'POST' === $request['method'];
+			}
+		);
+		$this->assertCount( 'create' === $expected ? 1 : 0, $creates, 'Only an unusable Qliro order may be replaced.' );
+		if ( 'create' !== $expected ) {
+			$this->assertSame( 'earlier-confirmation-id', $order->get_meta( '_qliro_one_order_confirmation_id' ) );
+		}
+	}
+
+	/** @return array<string, array{0: ?array, 1: string}> */
+	public function provide_earlier_qliro_orders(): array {
+		return [
+			'still open for the same amount' => [ [], 'reuse' ],
+			'open for another amount'        => [ [ 'TotalPrice' => 250.0 ], 'create' ],
+			'refused'                        => [ [ 'CustomerCheckoutStatus' => 'Refused' ], 'create' ],
+			'the lookup fails'               => [ null, 'create' ],
+			'already paid'                   => [ [ 'CustomerCheckoutStatus' => 'Completed' ], 'confirm' ],
+		];
+	}
+
+	/** A pending 125.00 order placed with Qliro in the redirect flow, before any Qliro order exists. */
+	private function haveRedirectOrder(): \WC_Order {
+		$order = $this->haveGatewayOrder( [ 'qliro' => false ] );
+		$order->set_payment_method( 'qliro_one' );
+		$order->save();
+
+		return $order;
 	}
 
 	/** A 100.00 product with a fixed SKU, so the snapshots stay stable. */

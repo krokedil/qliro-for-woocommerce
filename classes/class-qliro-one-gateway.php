@@ -145,9 +145,18 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 			return $this->process_redirect_payment( $order, true );
 		}
 
-		// In the redirect flow, the customer can come back from Qliro and change the cart, which WooCommerce writes to the same order.
+		// In the redirect flow, WooCommerce resumes the same order when the customer comes back from Qliro and places it again.
 		if ( QLIRO_WC()->checkout()->is_redirect_flow() ) {
 			qliro_one_unset_sessions();
+
+			$redirect_url = $this->get_existing_redirect_url( $order );
+			if ( ! empty( $redirect_url ) ) {
+				return array(
+					'result'   => 'success',
+					'redirect' => $redirect_url,
+				);
+			}
+
 			return $this->process_redirect_payment( $order, false );
 		}
 
@@ -176,6 +185,50 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 		return array(
 			'result' => 'success',
 		);
+	}
+
+	/**
+	 * Get where to send the customer for a Qliro order already created for the WooCommerce order, if it can still be used.
+	 *
+	 * @param WC_Order $order The WooCommerce order.
+	 * @return string|null The URL to redirect to, or null if a new Qliro order is needed.
+	 */
+	private function get_existing_redirect_url( $order ) {
+		$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
+		$payment_link   = $order->get_meta( '_qliro_one_hpp_url' );
+
+		if ( empty( $qliro_order_id ) || empty( $payment_link ) ) {
+			return null;
+		}
+
+		// Called directly rather than through the API class, which would show the error to the customer even though it is recovered from.
+		/**
+		 * The request returns the decoded body, despite its docblock.
+		 *
+		 * @var array|WP_Error $qliro_order
+		 */
+		$qliro_order = ( new Qliro_One_Request_Get_Order( array( 'qliro_order_id' => $qliro_order_id ) ) )->request();
+		if ( is_wp_error( $qliro_order ) ) {
+			Qliro_One_Logger::log( "Could not retrieve Qliro order $qliro_order_id for WooCommerce order {$order->get_id()}. Creating a new Qliro order." );
+			return null;
+		}
+
+		// The customer has already paid through the earlier link, so let the confirmation page finish the order.
+		if ( qliro_one_is_completed( $qliro_order ) ) {
+			Qliro_One_Logger::log( "Qliro order $qliro_order_id for WooCommerce order {$order->get_id()} is already completed. Redirecting to the confirmation page." );
+			return add_query_arg( 'qliro_one_confirm_page', $order->get_meta( '_qliro_one_order_confirmation_id' ), $order->get_checkout_order_received_url() );
+		}
+
+		$is_open      = 'InProcess' === ( $qliro_order['CustomerCheckoutStatus'] ?? '' );
+		$is_same_cost = ( $qliro_order['Currency'] ?? '' ) === $order->get_currency()
+			&& ! Qliro_Order_Utility::is_amount_mismatch( $qliro_order['TotalPrice'] ?? 0, $order );
+
+		if ( ! $is_open || ! $is_same_cost ) {
+			return null;
+		}
+
+		Qliro_One_Logger::log( "Reusing Qliro order $qliro_order_id for WooCommerce order {$order->get_id()}." );
+		return $payment_link;
 	}
 
 	/**
