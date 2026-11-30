@@ -164,6 +164,7 @@ class CheckoutTest extends IntegrationTestCase {
 
 	public function test_the_redirect_flow_sends_the_customer_to_the_payment_link(): void {
 		$this->haveGatewayCredentials( [ 'checkout_flow' => 'redirect' ] );
+		WC()->session->set( 'chosen_shipping_methods', [ 'table_rate:3:7' ] );
 		$order = $this->haveRedirectOrder();
 		$this->willCreateOrder();
 
@@ -174,6 +175,7 @@ class CheckoutTest extends IntegrationTestCase {
 		$this->assertSame( self::QLIRO_ORDER_ID, (string) $order->get_meta( '_qliro_one_order_id' ) );
 		$this->assertSame( self::PAYMENT_LINK, $order->get_meta( '_qliro_one_hpp_url' ) );
 		$this->assertSame( $order->get_order_number(), $order->get_meta( '_qliro_one_merchant_reference' ) );
+		$this->assertSame( 'table_rate:3:7', $order->get_meta( '_qliro_one_shipping_reference' ), 'Refunds match the shipping line on the full rate id.' );
 
 		$request = $this->gatewayRequestTo( 'merchantapi/orders' );
 		$this->assertRequestMatchesSnapshot(
@@ -206,6 +208,7 @@ class CheckoutTest extends IntegrationTestCase {
 
 		$this->assertSame( $message, $result );
 		$this->assertSame( '', $this->reload( $order )->get_meta( '_qliro_one_hpp_url' ) );
+		$this->assertSame( '', $this->reload( $order )->get_meta( '_qliro_one_order_id' ), 'A retry must create a new Qliro order, not get stuck on one with no payment link.' );
 	}
 
 	/** @return array<string, array{0: callable, 1: string}> */
@@ -231,13 +234,18 @@ class CheckoutTest extends IntegrationTestCase {
 	 *
 	 * @dataProvider provide_earlier_qliro_orders
 	 */
-	public function test_placing_the_order_again_reuses_an_open_qliro_order( $earlier, string $expected ): void {
+	public function test_placing_the_order_again_reuses_an_open_qliro_order( $earlier, string $expected, ?callable $change = null ): void {
 		$this->haveGatewayCredentials( [ 'checkout_flow' => 'redirect' ] );
+		WC()->session->set( 'chosen_shipping_methods', [ 'flat_rate:1' ] );
 		$order = $this->haveRedirectOrder();
-		$order->update_meta_data( '_qliro_one_order_id', self::EARLIER_QLIRO_ORDER_ID );
-		$order->update_meta_data( '_qliro_one_hpp_url', self::EARLIER_PAYMENT_LINK );
-		$order->update_meta_data( '_qliro_one_order_confirmation_id', 'earlier-confirmation-id' );
-		$order->save();
+		$this->willCreateOrder( [ 'OrderId' => (int) self::EARLIER_QLIRO_ORDER_ID, 'PaymentLink' => self::EARLIER_PAYMENT_LINK ] );
+		( new \Qliro_One_Gateway() )->process_payment( $order->get_id() );
+		$confirmation_id = $this->reload( $order )->get_meta( '_qliro_one_order_confirmation_id' );
+
+		$order = $this->reload( $order );
+		if ( null !== $change ) {
+			$change( $order );
+		}
 
 		$lookup = 'merchantapi/orders/' . self::EARLIER_QLIRO_ORDER_ID;
 		if ( null === $earlier ) {
@@ -259,7 +267,7 @@ class CheckoutTest extends IntegrationTestCase {
 		$redirect = [
 			'reuse'   => self::EARLIER_PAYMENT_LINK,
 			'create'  => self::PAYMENT_LINK,
-			'confirm' => add_query_arg( 'qliro_one_confirm_page', 'earlier-confirmation-id', $order->get_checkout_order_received_url() ),
+			'confirm' => add_query_arg( 'qliro_one_confirm_page', $confirmation_id, $order->get_checkout_order_received_url() ),
 		];
 		if ( 'error' === $expected ) {
 			$this->assertSame( 'We could not check the status of your earlier payment. Please try again in a moment.', $result );
@@ -272,18 +280,33 @@ class CheckoutTest extends IntegrationTestCase {
 				return 'POST' === $request['method'];
 			}
 		);
-		$this->assertCount( 'create' === $expected ? 1 : 0, $creates, 'Only an unusable Qliro order may be replaced.' );
+		$this->assertCount( 'create' === $expected ? 2 : 1, $creates, 'Only an unusable Qliro order may be replaced.' );
 		if ( 'create' !== $expected ) {
-			$this->assertSame( 'earlier-confirmation-id', $order->get_meta( '_qliro_one_order_confirmation_id' ) );
+			$this->assertSame( $confirmation_id, $order->get_meta( '_qliro_one_order_confirmation_id' ) );
 			$this->assertSame( self::EARLIER_QLIRO_ORDER_ID, (string) $order->get_meta( '_qliro_one_order_id' ) );
 		}
 	}
 
-	/** @return array<string, array{0: array|int|null, 1: string}> Null is a timeout, an int an HTTP error status. */
+	/** @return array<string, array{0: array|int|null, 1: string, 2?: callable}> Null is a timeout, an int an HTTP error status. */
 	public function provide_earlier_qliro_orders(): array {
 		return [
 			'still open for the same amount' => [ [], 'reuse' ],
 			'open for another amount'        => [ [ 'TotalPrice' => 250.0 ], 'create' ],
+			'another address'                => [
+				[],
+				'create',
+				static function ( \WC_Order $order ): void {
+					$order->set_shipping_address_1( 'Kungsgatan 2' );
+					$order->save();
+				},
+			],
+			'another shipping method'        => [
+				[],
+				'create',
+				static function (): void {
+					WC()->session->set( 'chosen_shipping_methods', [ 'flat_rate:2' ] );
+				},
+			],
 			'refused'                        => [ [ 'CustomerCheckoutStatus' => 'Refused' ], 'create' ],
 			'no longer at Qliro'             => [ 404, 'create' ],
 			'Qliro unavailable'              => [ 503, 'error' ],

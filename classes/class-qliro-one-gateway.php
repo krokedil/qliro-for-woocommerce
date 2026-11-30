@@ -149,7 +149,10 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 		if ( QLIRO_WC()->checkout()->is_redirect_flow() ) {
 			qliro_one_unset_sessions();
 
-			$redirect_url = $this->get_existing_redirect_url( $order );
+			$chosen_shipping_methods = WC()->session->get( 'chosen_shipping_methods', array() );
+			$shipping_reference      = $chosen_shipping_methods[0] ?? '';
+
+			$redirect_url = $this->get_existing_redirect_url( $order, $shipping_reference );
 			if ( ! empty( $redirect_url ) ) {
 				return array(
 					'result'   => 'success',
@@ -157,7 +160,7 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 				);
 			}
 
-			return $this->process_redirect_payment( $order, false );
+			return $this->process_redirect_payment( $order, false, $shipping_reference );
 		}
 
 		// Try to get qliro order id from wc session.
@@ -191,11 +194,12 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 	 * Get where to send the customer for a Qliro order already created for the WooCommerce order, if it can still be used.
 	 *
 	 * @param WC_Order $order The WooCommerce order.
+	 * @param string   $shipping_reference The shipping method the customer has chosen.
 	 *
 	 * @throws Exception Throws if the earlier Qliro order could not be checked.
 	 * @return string|null The URL to redirect to, or null if a new Qliro order is needed.
 	 */
-	private function get_existing_redirect_url( $order ) {
+	private function get_existing_redirect_url( $order, $shipping_reference ) {
 		$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
 		$payment_link   = $order->get_meta( '_qliro_one_hpp_url' );
 
@@ -228,11 +232,12 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 			return add_query_arg( 'qliro_one_confirm_page', $order->get_meta( '_qliro_one_order_confirmation_id' ), $order->get_checkout_order_received_url() );
 		}
 
-		$is_open      = 'InProcess' === ( $qliro_order['CustomerCheckoutStatus'] ?? '' );
-		$is_same_cost = ( $qliro_order['Currency'] ?? '' ) === $order->get_currency()
+		$is_open       = 'InProcess' === ( $qliro_order['CustomerCheckoutStatus'] ?? '' );
+		$is_same_cost  = ( $qliro_order['Currency'] ?? '' ) === $order->get_currency()
 			&& ! Qliro_Order_Utility::is_amount_mismatch( $qliro_order['TotalPrice'] ?? 0, $order );
+		$is_same_order = $order->get_meta( '_qliro_one_redirect_fingerprint' ) === $this->get_redirect_fingerprint( $order, $shipping_reference );
 
-		if ( ! $is_open || ! $is_same_cost ) {
+		if ( ! $is_open || ! $is_same_cost || ! $is_same_order ) {
 			return null;
 		}
 
@@ -245,16 +250,23 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 	 *
 	 * @param WC_Order $order The WooCommerce order.
 	 * @param bool     $reuse_existing Whether to reuse the payment link of a Qliro order already created for the order.
+	 * @param string   $shipping_reference The shipping method the customer has chosen, if known.
 	 *
 	 * @throws Exception Throws if the payment link could not be retrieved.
 	 * @return array
 	 */
-	private function process_redirect_payment( $order, $reuse_existing ) {
+	private function process_redirect_payment( $order, $reuse_existing, $shipping_reference = '' ) {
 		$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
 
 		if ( $reuse_existing && ! empty( $qliro_order_id ) ) {
 			$redirect_url = $order->get_meta( '_qliro_one_hpp_url' );
 		} else {
+			// Saved before the create request, since the shipping order line reads it.
+			if ( ! empty( $shipping_reference ) ) {
+				$order->update_meta_data( '_qliro_one_shipping_reference', $shipping_reference );
+				$order->save();
+			}
+
 			$result = QLIRO_WC()->api->create_qliro_one_order( $order->get_id() );
 
 			if ( is_wp_error( $result ) ) {
@@ -266,13 +278,16 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 				throw new Exception( esc_html( $result->get_error_message() ) );
 			}
 
-			$payment_link = $result['PaymentLink'] ?? '';
-			$order->update_meta_data( '_qliro_one_order_id', $result['OrderId'] );
-			$order->update_meta_data( '_qliro_one_merchant_reference', $order->get_order_number() );
-			$order->update_meta_data( '_qliro_one_hpp_url', $payment_link );
-			$order->save();
+			$redirect_url = $result['PaymentLink'] ?? '';
 
-			$redirect_url = $payment_link;
+			// Without a payment link the customer cannot pay the Qliro order, so it is not kept, and a retry creates a new one.
+			if ( ! empty( $redirect_url ) ) {
+				$order->update_meta_data( '_qliro_one_order_id', $result['OrderId'] );
+				$order->update_meta_data( '_qliro_one_merchant_reference', $order->get_order_number() );
+				$order->update_meta_data( '_qliro_one_hpp_url', $redirect_url );
+				$order->update_meta_data( '_qliro_one_redirect_fingerprint', $this->get_redirect_fingerprint( $order, $shipping_reference ) );
+				$order->save();
+			}
 		}
 
 		if ( empty( $redirect_url ) ) {
@@ -283,6 +298,25 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 		return array(
 			'result'   => 'success',
 			'redirect' => $redirect_url,
+		);
+	}
+
+	/**
+	 * Get a fingerprint of the order data a Qliro order is created from, to tell whether the order has changed since.
+	 *
+	 * @param WC_Order $order The WooCommerce order.
+	 * @param string   $shipping_reference The shipping method the customer has chosen.
+	 * @return string
+	 */
+	private function get_redirect_fingerprint( $order, $shipping_reference ) {
+		return md5(
+			wp_json_encode(
+				array(
+					'items'    => Qliro_One_Helper_Order::get_order_items( $order->get_id() ),
+					'customer' => Qliro_One_Helper_Customer::get_customer_information( $order ),
+					'shipping' => $shipping_reference,
+				)
+			)
 		);
 	}
 
