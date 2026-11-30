@@ -191,6 +191,8 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 	 * Get where to send the customer for a Qliro order already created for the WooCommerce order, if it can still be used.
 	 *
 	 * @param WC_Order $order The WooCommerce order.
+	 *
+	 * @throws Exception Throws if the earlier Qliro order could not be checked.
 	 * @return string|null The URL to redirect to, or null if a new Qliro order is needed.
 	 */
 	private function get_existing_redirect_url( $order ) {
@@ -209,7 +211,14 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 		 */
 		$qliro_order = ( new Qliro_One_Request_Get_Order( array( 'qliro_order_id' => $qliro_order_id ) ) )->request();
 		if ( is_wp_error( $qliro_order ) ) {
-			Qliro_One_Logger::log( "Could not retrieve Qliro order $qliro_order_id for WooCommerce order {$order->get_id()}. Creating a new Qliro order." );
+			// Only an order Qliro no longer has can be replaced. After a timeout or a server error the customer may already have paid it.
+			if ( 404 !== (int) $qliro_order->get_error_code() ) {
+				Qliro_One_Logger::log( "Could not retrieve Qliro order $qliro_order_id for WooCommerce order {$order->get_id()}: {$qliro_order->get_error_message()}. Not creating a new Qliro order." );
+				$error = __( 'We could not check the status of your earlier payment. Please try again in a moment.', 'qliro-for-woocommerce' );
+				throw new Exception( esc_html( $error ) );
+			}
+
+			Qliro_One_Logger::log( "Qliro order $qliro_order_id for WooCommerce order {$order->get_id()} was not found. Creating a new Qliro order." );
 			return null;
 		}
 

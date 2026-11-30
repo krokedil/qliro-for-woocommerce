@@ -231,7 +231,7 @@ class CheckoutTest extends IntegrationTestCase {
 	 *
 	 * @dataProvider provide_earlier_qliro_orders
 	 */
-	public function test_placing_the_order_again_reuses_an_open_qliro_order( ?array $earlier, string $expected ): void {
+	public function test_placing_the_order_again_reuses_an_open_qliro_order( $earlier, string $expected ): void {
 		$this->haveGatewayCredentials( [ 'checkout_flow' => 'redirect' ] );
 		$order = $this->haveRedirectOrder();
 		$order->update_meta_data( '_qliro_one_order_id', self::EARLIER_QLIRO_ORDER_ID );
@@ -239,22 +239,33 @@ class CheckoutTest extends IntegrationTestCase {
 		$order->update_meta_data( '_qliro_one_order_confirmation_id', 'earlier-confirmation-id' );
 		$order->save();
 
+		$lookup = 'merchantapi/orders/' . self::EARLIER_QLIRO_ORDER_ID;
 		if ( null === $earlier ) {
-			$this->willRejectWith( 'merchantapi/orders/' . self::EARLIER_QLIRO_ORDER_ID, 'Not found', 404 );
+			$this->willTimeOut( $lookup );
+		} elseif ( is_int( $earlier ) ) {
+			$this->willRejectWith( $lookup, 'Lookup failed', $earlier );
 		} else {
 			$this->willRetrieveOrder( [ 'OrderId' => (int) self::EARLIER_QLIRO_ORDER_ID ] + $earlier );
 		}
 		$this->willCreateOrder();
 
-		$result = ( new \Qliro_One_Gateway() )->process_payment( $order->get_id() );
+		try {
+			$result = ( new \Qliro_One_Gateway() )->process_payment( $order->get_id() );
+		} catch ( \Exception $e ) {
+			$result = $e->getMessage();
+		}
 
 		$order    = $this->reload( $order );
 		$redirect = [
 			'reuse'   => self::EARLIER_PAYMENT_LINK,
 			'create'  => self::PAYMENT_LINK,
 			'confirm' => add_query_arg( 'qliro_one_confirm_page', 'earlier-confirmation-id', $order->get_checkout_order_received_url() ),
-		][ $expected ];
-		$this->assertSame( $redirect, $result['redirect'] ?? null );
+		];
+		if ( 'error' === $expected ) {
+			$this->assertSame( 'We could not check the status of your earlier payment. Please try again in a moment.', $result );
+		} else {
+			$this->assertSame( $redirect[ $expected ], $result['redirect'] ?? null );
+		}
 		$creates = array_filter(
 			$this->gatewayRequestsTo( 'merchantapi/orders' ),
 			static function ( $request ) {
@@ -264,16 +275,19 @@ class CheckoutTest extends IntegrationTestCase {
 		$this->assertCount( 'create' === $expected ? 1 : 0, $creates, 'Only an unusable Qliro order may be replaced.' );
 		if ( 'create' !== $expected ) {
 			$this->assertSame( 'earlier-confirmation-id', $order->get_meta( '_qliro_one_order_confirmation_id' ) );
+			$this->assertSame( self::EARLIER_QLIRO_ORDER_ID, (string) $order->get_meta( '_qliro_one_order_id' ) );
 		}
 	}
 
-	/** @return array<string, array{0: ?array, 1: string}> */
+	/** @return array<string, array{0: array|int|null, 1: string}> Null is a timeout, an int an HTTP error status. */
 	public function provide_earlier_qliro_orders(): array {
 		return [
 			'still open for the same amount' => [ [], 'reuse' ],
 			'open for another amount'        => [ [ 'TotalPrice' => 250.0 ], 'create' ],
 			'refused'                        => [ [ 'CustomerCheckoutStatus' => 'Refused' ], 'create' ],
-			'the lookup fails'               => [ null, 'create' ],
+			'no longer at Qliro'             => [ 404, 'create' ],
+			'Qliro unavailable'              => [ 503, 'error' ],
+			'the lookup times out'           => [ null, 'error' ],
 			'already paid'                   => [ [ 'CustomerCheckoutStatus' => 'Completed' ], 'confirm' ],
 		];
 	}
