@@ -88,7 +88,7 @@ class Qliro_One_Assets {
 			return;
 		}
 
-		// The redirect flow has no iframe. Loading the script would also create a Qliro order from the cart through qliro_wc_get_snippet().
+		// The redirect flow has no iframe.
 		if ( QLIRO_WC()->checkout()->is_redirect_flow() ) {
 			return;
 		}
