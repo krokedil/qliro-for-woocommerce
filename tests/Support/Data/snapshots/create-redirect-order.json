@@ -43,7 +43,10 @@
                 "Street": "Storgatan 1",
                 "PostalCode": "411 06",
                 "City": "G\u00f6teborg"
-            }
+            },
+            "LockCustomerAddress": true,
+            "LockCustomerEmail": true,
+            "LockCustomerMobileNumber": true
         },
         "RequireIdentityVerification": false
     }
