@@ -250,6 +250,10 @@ function qliro_confirm_order( $order ) {
 			$order->update_meta_data( '_ppu_upsell_urgency_deadline', strtotime( $qliro_order['Upsell']['EligibleForUpsellUntil'] ) );
 		}
 
+		if ( ! is_wp_error( $qliro_order ) ) {
+			Qliro_One_Order_Address::check_against_qliro( $order, $qliro_order );
+		}
+
 		// The amount paid in Qliro can differ from the order total if the cart was changed while the payment was processed.
 		if ( Qliro_Order_Utility::is_amount_mismatch( $qliro_total, $order ) ) {
 			$order->set_transaction_id( $qliro_order_id );
