@@ -81,6 +81,13 @@ class Qliro_One_API_Controller_Notifications extends Qliro_One_API_Controller_Ba
 				$order = null;
 			}
 
+			// A failed loyalty signup has nothing to store. Answer 200 so Qliro stops retrying.
+			if ( 0 === strpos( $event_type, 'loyalty_provider_' ) && false === ( $body['IsSuccess'] ?? true ) ) {
+				$this->add_loyalty_failure_note( $order, $body );
+				do_action( "qliro_notification_{$event_type}_{$provider}", $qliro_order_id, $body, $order );
+				return $this->success_response();
+			}
+
 			// Get the handler for the event type and provider.
 			$handler = $this->provider->get_handler( $event_type, $provider );
 
@@ -98,6 +105,36 @@ class Qliro_One_API_Controller_Notifications extends Qliro_One_API_Controller_Ba
 		} catch ( Exception $e ) {
 			return new WP_REST_Response( array( 'error' => $e->getMessage() ), 500 );
 		}
+	}
+
+	/**
+	 * Add an order note about a loyalty signup the provider rejected.
+	 *
+	 * @param WC_Order|null $order The order, if found.
+	 * @param array         $body  The notification body.
+	 *
+	 * @return void
+	 */
+	private function add_loyalty_failure_note( $order, $body ) {
+		if ( ! $order instanceof WC_Order ) {
+			return;
+		}
+
+		// List field and error code only; the error descriptions can contain customer data.
+		$errors = array();
+		foreach ( $body['Payload']['validationErrors'] ?? array() as $error ) {
+			$errors[] = ( $error['field'] ?? '' ) . ': ' . ( $error['validationErrorCode'] ?? '' );
+		}
+
+		$order->add_order_note(
+			sprintf(
+				/* translators: 1: Loyalty provider, 2: Error message, 3: Validation errors. */
+				__( 'Loyalty signup with %1$s failed: %2$s %3$s', 'qliro-for-woocommerce' ),
+				$body['Provider'] ?? '',
+				$body['ErrorMessage'] ?? '',
+				$errors ? '(' . implode( ', ', $errors ) . ')' : ''
+			)
+		);
 	}
 
 	/**
