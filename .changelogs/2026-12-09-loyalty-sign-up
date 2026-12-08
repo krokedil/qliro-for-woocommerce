@@ -1,0 +1,4 @@
+Type: Feature
+Needs Documentation: yes
+
+Customers can now sign up for the store's loyalty program in the Qliro checkout, through the Voyado or Klaviyo integration set up for the store's Qliro account. Turn it on with the new `qliro_loyalty_configuration` filter.
