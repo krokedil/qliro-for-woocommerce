@@ -11,6 +11,7 @@
 class Qliro_One_Callbacks {
 
 	public const SCHEDULE_INTERVAL_SEC = 30;
+	public const CHECKOUT_CALLBACKS    = 'qliro_checkout_callbacks';
 
 	/**
 	 * The settings for the plugin.
@@ -68,7 +69,7 @@ class Qliro_One_Callbacks {
 						break;
 					case 'Preauthorization':
 						Qliro_One_Logger::log( "[CALLBACK OM]: Received preauthorization callback for merchant reference #{$order_number}." );
-						$this->complete_preauthorization( $data );
+						$this->complete_preauthorization( $data, $confirmation_id );
 
 						break;
 					default:
@@ -115,15 +116,15 @@ class Qliro_One_Callbacks {
 			switch ( $data['Status'] ) {
 				case 'Completed':
 					Qliro_One_Logger::log( "Scheduling completed checkout callback for order with confirmation_id {$confirmation_id}." );
-					as_schedule_single_action( $timestamp, 'qliro_complete_checkout', array( $confirmation_id ) );
+					as_schedule_single_action( $timestamp, 'qliro_complete_checkout', array( $confirmation_id ), self::CHECKOUT_CALLBACKS );
 					break;
 				case 'Refused':
 					Qliro_One_Logger::log( "Scheduling refused callback for order with confirmation_id {$confirmation_id}." );
-					as_schedule_single_action( $timestamp, 'qliro_fail_checkout', array( $confirmation_id ) );
+					as_schedule_single_action( $timestamp, 'qliro_fail_checkout', array( $confirmation_id ), self::CHECKOUT_CALLBACKS );
 					break;
 				case 'OnHold':
 					Qliro_One_Logger::log( "Scheduling onhold callback for order with confirmation_id {$confirmation_id}." );
-					as_schedule_single_action( $timestamp, 'qliro_onhold_checkout', array( $confirmation_id ) );
+					as_schedule_single_action( $timestamp, 'qliro_onhold_checkout', array( $confirmation_id ), self::CHECKOUT_CALLBACKS );
 					break;
 				default:
 					Qliro_One_Logger::log( "Unknown Qliro checkout callback status: {$data['Status']}" );
@@ -199,6 +200,7 @@ class Qliro_One_Callbacks {
 				Qliro_One_Logger::log( "Redirect upsell completed by customer for order with confirmation_id {$confirmation_id} and upsell id {$upsell_id}." );
 
 				// If Post Purchase Upsell plugin is active, complete the upsell there directly.
+				// @phpstan-ignore-next-line - The method complete_redirect_upsell is defined in the Post Purchase Upsell plugin, but only in some versions.
 				if ( class_exists( 'PPU_Abstract_Product_Offer' ) && method_exists( 'PPU_Abstract_Product_Offer', 'complete_redirect_upsell' ) ) {
 					PPU_Abstract_Product_Offer::complete_redirect_upsell( $order, $upsell_id );
 				}
@@ -210,6 +212,7 @@ class Qliro_One_Callbacks {
 				Qliro_One_Logger::log( "Redirect upsell failed for order with confirmation_id {$confirmation_id} and upsell id {$upsell_id}." );
 
 				// If Post Purchase Upsell plugin is active, fail the upsell there.
+				// @phpstan-ignore-next-line - The method fail_redirect_upsell is defined in the Post Purchase Upsell plugin, but only in some versions.
 				if ( class_exists( 'PPU_Abstract_Product_Offer' ) && method_exists( 'PPU_Abstract_Product_Offer', 'fail_redirect_upsell' ) ) {
 					PPU_Abstract_Product_Offer::fail_redirect_upsell( $order, $upsell_id );
 				}
@@ -226,34 +229,138 @@ class Qliro_One_Callbacks {
 	/**
 	 * Process the preauthorization callback notification.
 	 *
-	 * @throws Exception If the order is not found, the transaction ID does not match, or if the order is not a subscription.
-	 * @param array $data The data from the callback from Qliro.
+	 * The order is identified from the signed reference in the callback URL rather than
+	 * the request body, and the preauthorization outcome is re-fetched from the Qliro API
+	 * rather than trusted from the body, so a forged or replayed body cannot complete a renewal.
+	 *
+	 * @throws Exception If the callback token is missing/invalid, the order is not found, or the order cannot be verified against the Qliro API.
+	 * @param array  $data The data from the callback from Qliro.
+	 * @param string $confirmation_id The confirmation id from the callback URL (fallback when no signed reference is present).
 	 *
 	 * @return void
 	 */
-	public function complete_preauthorization( $data ) {
-		$order_number = $data['MerchantReference'];
+	public function complete_preauthorization( $data, $confirmation_id ) {
+		$order_number = sanitize_text_field( $data['MerchantReference'] ?? '' );
 
-		$order = qliro_get_order_by_qliro_id( $data['OrderId'] );
+		// Authenticate the callback using the per-order token in the URL, honouring a grace period for legacy renewal orders.
+		$token = filter_input( INPUT_GET, Qliro_One_Callback_Auth::TOKEN_PARAM, FILTER_SANITIZE_SPECIAL_CHARS );
+		$ref   = filter_input( INPUT_GET, Qliro_One_Callback_Auth::REF_PARAM, FILTER_SANITIZE_SPECIAL_CHARS );
+
+		if ( empty( $token ) ) {
+			Qliro_One_Logger::log( "[CALLBACK OM]: Preauthorization callback for merchant reference #{$order_number} arrived without an authentication token. Enabled via the 'qliro_one_allow_unauthenticated_callbacks' filter if you have issues with legacy orders." );
+
+			/** This filter is documented in classes/api/class-qliro-one-callback-auth.php */
+			if ( ! apply_filters( 'qliro_one_allow_unauthenticated_callbacks', false, null ) ) {
+				throw new Exception( 'missing callback token', 401 );
+			}
+		} elseif ( ! Qliro_One_Callback_Auth::is_valid_token( $ref, $token ) ) {
+			Qliro_One_Logger::log( "[CALLBACK OM]: Rejected preauthorization callback for merchant reference #{$order_number} due to an invalid authentication token." );
+			throw new Exception( 'invalid callback token', 401 );
+		}
+
+		// Resolve the order from the signed reference (or the confirmation id during the grace period), never from the request body.
+		$reference = ! empty( $token ) ? $ref : $confirmation_id;
+		$order     = qliro_get_order_by_confirmation_id( $reference );
 		if ( empty( $order ) ) {
-			Qliro_One_Logger::log( "[CALLBACK OM]: Skipping preauthorization callback for merchant reference #{$order_number} as no matching order was found. OrderID: {$data['OrderId']}" );
+			Qliro_One_Logger::log( "[CALLBACK OM]: Skipping preauthorization callback for merchant reference #{$order_number} as no matching order was found for the reference." );
 			throw new Exception( 'order not found', 404 );
 		}
 
 		// Ignore preauthorization request for non-subscription orders.
 		$is_subscription = ! empty( $order->get_meta( Qliro_One_Subscriptions::PENDING_PREAUTHORIZATION ) );
 		if ( ! $is_subscription ) {
-			Qliro_One_Logger::log( "[CALLBACK OM]: Skipping preauthorization callback for merchant reference #{$order_number} as the order is not a subscription." );
+			Qliro_One_Logger::log( "[CALLBACK OM]: Skipping preauthorization callback for merchant reference #{$order_number} as the order is not awaiting preauthorization." );
 			return;
 		}
 
-		$transaction_id = strval( $data['OrderId'] );
-		if ( $transaction_id !== $order->get_transaction_id() ) {
-			Qliro_One_Logger::log( "[CALLBACK OM]: Skipping preauthorization callback for merchant reference #{$order_number} as the transaction ID {$transaction_id} does not match the order's transaction ID." );
-			throw new Exception( 'transaction id mismatch', 422 );
+		// Re-fetch the order from Qliro and read the preauthorization outcome from the API instead of the callback body.
+		$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
+		$qliro_order    = QLIRO_WC()->api->get_qliro_one_admin_order( $qliro_order_id, $order );
+		if ( is_wp_error( $qliro_order ) ) {
+			Qliro_One_Logger::log( "[CALLBACK OM]: Could not retrieve Qliro order {$qliro_order_id} to verify preauthorization for merchant reference #{$order_number}: " . $qliro_order->get_error_message() );
+			throw new Exception( 'could not verify order with qliro', 503 );
 		}
 
-		Qliro_One_Subscriptions::process_preauthorization( $order, $data['OrderId'] );
+		$status = $this->get_preauthorization_status( $qliro_order );
+
+		// Still being processed by Qliro - leave the order pending and wait for a later callback.
+		if ( Qliro_Order_Utility::TRANSACTION_STATUS_ONHOLD === $status ) {
+			Qliro_One_Logger::log( "[CALLBACK OM]: Preauthorization for merchant reference #{$order_number} is still on hold at Qliro. Awaiting a further status update." );
+			return;
+		}
+
+		if ( Qliro_Order_Utility::TRANSACTION_STATUS_SUCCESS !== $status ) {
+			$reason = sanitize_text_field( $data['ErrorCodeDescription'] ?? __( 'Unknown error', 'qliro-for-woocommerce' ) );
+			Qliro_One_Logger::log( "[CALLBACK OM]: Preauthorization failed for merchant reference #{$order_number}. Qliro transaction status: {$status}, Reason: {$reason}" );
+
+			// An unflagged renewal predates the upgrade, and can only have been a scheduled payment.
+			$attempt_meta          = $order->get_meta( Qliro_One_Subscriptions::SCHEDULED_ATTEMPT );
+			$was_scheduled_attempt = '' === $attempt_meta || wc_string_to_bool( $attempt_meta );
+
+			$order->delete_meta_data( Qliro_One_Subscriptions::PENDING_PREAUTHORIZATION );
+			$order->delete_meta_data( Qliro_One_Subscriptions::SCHEDULED_ATTEMPT );
+			$order->save();
+
+			// Subscriptions only applies its retry rules to a failure raised during the scheduled
+			// payment hook, and Qliro reports the outcome here instead, so claim the attempt as
+			// scheduled - last, so nothing hooked later answers for us. That also suppresses
+			// maybe_reapply_last_retry_rule(), as it should.
+			$force_retry_rule = $was_scheduled_attempt;
+
+			$subscriptions = wcs_get_subscriptions_for_order( $order, array( 'order_type' => 'renewal' ) );
+
+			try {
+				foreach ( $subscriptions as $subscription ) {
+					$subscription->add_order_note(
+						sprintf(
+						/* translators: 1: Qliro error reason */
+							__( 'Renewal preauthorization failed at Qliro: %s.', 'qliro-for-woocommerce' ),
+							$reason
+						)
+					);
+
+					// Only the charged subscription gets a rule, and only if Qliro is what it pays with.
+					// Subscriptions counts the rules already saved against this order, so a grouped
+					// renewal would otherwise burn several on one failure, or apply one to a
+					// subscription whose gateway had nothing to do with this failure.
+					$claim_attempt = $force_retry_rule && Qliro_One_Subscriptions::GATEWAY_ID === $subscription->get_payment_method();
+
+					if ( $claim_attempt ) {
+						add_filter( 'wcs_is_scheduled_payment_attempt', '__return_true', PHP_INT_MAX );
+					}
+
+					$subscription->payment_failed_for_related_order( 'on-hold', $order );
+
+					if ( $claim_attempt ) {
+						remove_filter( 'wcs_is_scheduled_payment_attempt', '__return_true', PHP_INT_MAX );
+						$force_retry_rule = false;
+					}
+				}
+			} finally {
+				remove_filter( 'wcs_is_scheduled_payment_attempt', '__return_true', PHP_INT_MAX );
+			}
+			return;
+		}
+
+		Qliro_One_Subscriptions::process_preauthorization( $order, $qliro_order_id );
+	}
+
+	/**
+	 * Get the status of the preauthorization transaction from a Qliro order.
+	 *
+	 * @param array $qliro_order The Qliro order as returned by the API.
+	 *
+	 * @return string The status of the preauthorization transaction, or an empty string if none was found.
+	 */
+	private function get_preauthorization_status( $qliro_order ) {
+		$transactions = $qliro_order['PaymentTransactions'] ?? array();
+		foreach ( $transactions as $transaction ) {
+			if ( Qliro_Order_Utility::TRANSACTION_TYPE_PREAUTH === ( $transaction['Type'] ?? '' ) ) {
+				return $transaction['Status'] ?? '';
+			}
+		}
+
+		return '';
 	}
 
 	/**
@@ -359,6 +466,34 @@ class Qliro_One_Callbacks {
 	}
 
 	/**
+	 * Ask Qliro whether the order really is unpaid, before acting on a status that says so.
+	 *
+	 * The checkout push URL carries no per-order token, so the reported status cannot be
+	 * trusted. Returns false when Qliro cannot be reached, so the order is left alone.
+	 *
+	 * @param WC_Order $order           The order the callback refers to.
+	 * @param string   $reported_status The status claimed by the callback, used for logging.
+	 *
+	 * @return bool True only when Qliro confirms the order has no successful payment.
+	 */
+	private function qliro_confirms_unpaid( $order, $reported_status ) {
+		$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
+		$qliro_order    = QLIRO_WC()->api->get_qliro_one_admin_order( $qliro_order_id, $order );
+
+		if ( is_wp_error( $qliro_order ) ) {
+			Qliro_One_Logger::log( "Could not retrieve Qliro order {$qliro_order_id} to verify the reported '{$reported_status}' status for WooCommerce order {$order->get_id()}. Leaving the order unchanged. Error: " . $qliro_order->get_error_message() );
+			return false;
+		}
+
+		if ( Qliro_Order_Utility::has_successful_payment( $qliro_order ) ) {
+			Qliro_One_Logger::log( "Ignoring the reported '{$reported_status}' status for WooCommerce order {$order->get_id()}: Qliro order {$qliro_order_id} has a successful payment transaction." );
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
 	 * Process the failed callback from the checkout push.
 	 *
 	 * @param string $confirmation_id The confirmation ID generated in the create call.
@@ -372,6 +507,10 @@ class Qliro_One_Callbacks {
 
 		if ( empty( $order ) ) {
 			Qliro_One_Logger::log( "Could not find an order with the confirmation id $confirmation_id when failing the checkout" );
+			return;
+		}
+
+		if ( ! $this->qliro_confirms_unpaid( $order, 'Refused' ) ) {
 			return;
 		}
 
@@ -400,6 +539,10 @@ class Qliro_One_Callbacks {
 		if ( ! empty( $order->get_date_paid() ) ) {
 			// translators: %s - WooCommerce order number, %s - Qliro Confirmation ID.
 			Qliro_One_Logger::log( sprintf( __( 'Aborting onhold_checkout function. WooCommerce order %1$s with confirmation_id %2$s already confirmed.', 'qliro-for-woocommerce' ), $order->get_order_number(), $confirmation_id ) );
+			return;
+		}
+
+		if ( ! $this->qliro_confirms_unpaid( $order, 'OnHold' ) ) {
 			return;
 		}
 

@@ -95,6 +95,7 @@ abstract class Qliro_One_Request {
 		return array(
 			'Content-type'  => 'application/json',
 			'Authorization' => $this->calculate_auth( $body ),
+			'x-platform'    => 'WooCommerce',
 		);
 	}
 
@@ -115,10 +116,14 @@ abstract class Qliro_One_Request {
 	 * @return string
 	 */
 	protected function get_user_agent() {
-		return apply_filters(
-			'http_headers_useragent',
-			'WordPress/' . get_bloginfo( 'version' ) . '; ' . get_bloginfo( 'url' )
-		) . ' - WooCommerce: ' . WC()->version . ' - QLIRO: ' . QLIRO_WC_VERSION . ' - PHP Version: ' . phpversion() . ' - Krokedil';
+		$wp_version     = get_bloginfo( 'version' );
+		$wp_url         = get_bloginfo( 'url' );
+		$wc_version     = WC()->version;
+		$plugin_version = QLIRO_WC_VERSION;
+		$php_version    = phpversion();
+		$user_agent     = "WordPress/{$wp_version}; {$wp_url} - WooCommerce: {$wc_version} - QLIRO: {$plugin_version} - PHP Version: {$php_version} - Krokedil";
+
+		return apply_filters( 'http_headers_useragent', $user_agent, $this->get_request_url() );
 	}
 
 	/**
@@ -182,7 +187,14 @@ abstract class Qliro_One_Request {
 		return $result;
 	}
 
-	protected function get_message_by_error_code( $error_code, $default ) {
+	/**
+	 * Get a human-readable error message for a known API error code.
+	 *
+	 * @param string $error_code The API error code.
+	 * @param string $fallback   The fallback message when the error code is not recognized.
+	 * @return string
+	 */
+	protected function get_message_by_error_code( $error_code, $fallback ) {
 		switch ( $error_code ) {
 			case 'PAYMENT_METHOD_NOT_CONFIGURED':
 				$message            = __( 'Qliro is not configured for the selected country and currency. Please select a different country.', 'qliro-for-woocommerce' );
@@ -191,11 +203,18 @@ abstract class Qliro_One_Request {
 					$message = __( 'Qliro is not configured for the selected country and currency. Please select a different payment method or country.', 'qliro-for-woocommerce' );
 				}
 				break;
+			case 'INVALID_INPUT':
+				$message = sprintf(
+					/* translators: %s: Qliro API error code. */
+					__( 'Qliro is unfortunately not available for this order. Please choose another payment method, or contact us if the problem continues. Error code %s', 'qliro-for-woocommerce' ),
+					$error_code
+				);
+				break;
 			case 'NO_ITEMS_LEFT_IN_RESERVATION':
 				$message = __( 'The order has already been captured.', 'qliro-for-woocommerce' );
 				break;
 			default:
-				return $default;
+				return $fallback;
 		}
 
 		return $message;
@@ -216,7 +235,19 @@ abstract class Qliro_One_Request {
 		$response_body = json_decode( wp_remote_retrieve_body( $response ), true );
 
 		$qliro_order_id = $this->qliro_order_id ?? $response_body['OrderId'] ?? null; // Get the qliro order id if its set, else get it from the response body if possible. Else set it to null.
-		$log            = Qliro_One_Logger::format_log( $qliro_order_id, $method, $title, $request_args, $response, $code, $request_url );
+
+		// Log only the decoded body of the response, since the rest of the HTTP response holds nothing a log needs.
+		if ( is_wp_error( $response ) ) {
+			$response_body = array(
+				'code'    => $response->get_error_code(),
+				'message' => $response->get_error_message(),
+			);
+		}
+
+		$request_args  = Qliro_One_Log_Masking::mask_request( $request_args );
+		$response_body = Qliro_One_Log_Masking::mask_response( $response_body );
+
+		$log = Qliro_One_Logger::format_log( $qliro_order_id, $method, $title, $request_args, $response_body, $code, $request_url );
 		Qliro_One_Logger::log( $log );
 	}
 
@@ -340,6 +371,20 @@ abstract class Qliro_One_Request {
 		}
 
 		return apply_filters( 'qliro_one_enforced_juridical_type', $this->settings['qliro_one_enforced_juridical_type'] );
+	}
+
+	/**
+	 * Get if Qliro FastTrack should be enabled.
+	 *
+	 * @return bool
+	 */
+	public function get_enable_fasttrack() {
+		$default_value = false;
+		if ( empty( $this->settings['enable_fasttrack'] ) ) {
+			return $default_value;
+		}
+
+		return 'yes' === $this->settings['enable_fasttrack'];
 	}
 
 	/**

@@ -82,7 +82,7 @@ class Qliro_One_Request_Create_Order extends Qliro_One_Request_Post {
 			'MerchantConfirmationUrl'              => $merchant_urls['confirmation'],
 			'MerchantCheckoutStatusPushUrl'        => $merchant_urls['push'],
 			'MerchantOrderManagementStatusPushUrl' => $merchant_urls['om_push'],
-			'MerchantNotificationUrl'              => QLIRO_WC()->api_registry()->get_request_path( Qliro_One_API_Controller_Notifications::class, 'notifications' ),
+			'MerchantNotificationUrl'              => $merchant_urls['notifications'],
 			'MerchantTermsUrl'                     => get_permalink( wc_get_page_id( 'terms' ) ),
 			'MerchantIntegrityPolicyUrl'           => $this->get_integrity_url(),
 			'AskForNewsletterSignup'               => $this->get_ask_for_newsletter(),
@@ -127,7 +127,17 @@ class Qliro_One_Request_Create_Order extends Qliro_One_Request_Post {
 		}
 
 		if ( ! empty( $merchant_urls['save_card'] ) ) {
-			$body['MerchantSavedCreditCardPushURL'] = $merchant_urls['save_card'];
+			$body['MerchantSavedCreditCardPushUrl'] = $merchant_urls['save_card'];
+		}
+
+		$customer_information = Qliro_One_Helper_Customer::get_customer_information( WC()->customer, $this->get_enforced_juridicial_type() );
+		if ( ! empty( $customer_information ) ) {
+			$body['CustomerInformation'] = $customer_information;
+		}
+
+		// Only ever send the flag when it is enabled, since Qliro treats its absence as disabled.
+		if ( $this->get_enable_fasttrack() ) {
+			$body['EnableFastTrack'] = true;
 		}
 
 		return Qliro_One_Helper_Order_Limitations::set_limitations( $body );
@@ -176,11 +186,21 @@ class Qliro_One_Request_Create_Order extends Qliro_One_Request_Post {
 		);
 
 		if ( isset( $merchant_urls['save_card'] ) ) {
-			$body['MerchantSavedCreditCardPushURL'] = $merchant_urls['save_card'];
+			$body['MerchantSavedCreditCardPushUrl'] = $merchant_urls['save_card'];
 		}
 
 		// Remove any empty values from the body.
 		$body = array_filter( $body );
+
+		$customer_information = Qliro_One_Helper_Customer::get_customer_information( $order, $this->get_enforced_juridicial_type() );
+		if ( ! empty( $customer_information ) ) {
+			$body['CustomerInformation'] = $customer_information;
+		}
+
+		// Only ever send the flag when it is enabled, since Qliro treats its absence as disabled.
+		if ( $this->get_enable_fasttrack() ) {
+			$body['EnableFastTrack'] = true;
+		}
 
 		return Qliro_One_Helper_Order_Limitations::set_limitations( $body );
 	}
@@ -197,6 +217,6 @@ class Qliro_One_Request_Create_Order extends Qliro_One_Request_Post {
 			return null;
 		}
 
-		return get_permalink( $wc_privacy_policy_page_id ) ?: null;
+		return get_permalink( $wc_privacy_policy_page_id ) ?: null; // phpcs:ignore
 	}
 }

@@ -53,9 +53,10 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 				'subscription_reactivation',
 				'subscription_amount_changes',
 				'subscription_date_changes',
-				// 'subscription_payment_method_change', Qliro does not support 0 value orders, which this would create.
-				// 'subscription_payment_method_change_customer', Qliro does not support 0 value orders, which this would create.
-				// 'subscription_payment_method_change_admin', Qliro does not support 0 value orders, which this would create.
+				'subscription_payment_method_change',
+				'subscription_payment_method_change_customer',
+				// 'subscription_payment_method_change_admin' is left out, since it only offers Qliro where
+				// no card is registered, leaving a subscription that falls back to invoicing on renewal.
 				'multiple_subscriptions',
 				'tokenization', // Only for card payments when buying subscriptions.
 			)
@@ -123,9 +124,24 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 	public function process_payment( $order_id ) {
 		$order = wc_get_order( $order_id );
 
-		// If we are on the pay for order page, or the page is a change subscription payment page, we need to process the redirect flow instead.
+		// A change payment method request registers a new card instead of taking a payment, which is done on a page of its own.
 		$change_payment_method = filter_input( INPUT_GET, 'change_payment_method', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		if ( ! empty( $change_payment_method ) || is_wc_endpoint_url( 'order-pay' ) ) {
+		if ( ! empty( $change_payment_method ) ) {
+			// Subscriptions passes the subscription itself as the order to change the payment method for.
+			$subscription = function_exists( 'wcs_get_subscription' ) ? wcs_get_subscription( $order_id ) : false;
+
+			if ( empty( $subscription ) ) {
+				throw new Exception( esc_html__( 'The subscription to change the payment method for could not be found.', 'qliro-for-woocommerce' ) );
+			}
+
+			return array(
+				'result'   => 'success',
+				'redirect' => Qliro_One_Subscriptions::get_add_card_page_url( $subscription ),
+			);
+		}
+
+		// If we are on the pay for order page, we need to process the redirect flow instead.
+		if ( is_wc_endpoint_url( 'order-pay' ) ) {
 			$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
 
 			if ( empty( $qliro_order_id ) ) {
@@ -361,6 +377,12 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 			return $wc_result;
 		}
 
+		// Do not override the needs payment result if the order is not in a valid status for needing payment.
+		// This is necessary to prevent 'processing' orders from being marked as needing payment. Otherwise, a "Pay" button will appear on the order received page.
+		if ( ! in_array( $order->get_status(), $valid_order_statuses, true ) ) {
+			return $wc_result;
+		}
+
 		// Only if our filter is active and is set to false.
 		if ( apply_filters( 'qliro_check_if_needs_payment', true ) ) {
 			return $wc_result;
@@ -415,7 +437,11 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 			set_transient( 'qliro_checkout_settings_page_config', $args, 60 * 60 * 24 ); // 24 hours lifetime.
 		}
 
-		return json_decode( $args, true );
+		$decoded_args                        = json_decode( $args, true );
+		$decoded_args['styled_output']       = true;
+		$decoded_args['settings_navigation'] = true;
+
+		return $decoded_args;
 	}
 
 	/**
@@ -426,16 +452,9 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 	public function update_conditional_settings() {
 		$settings = get_option( 'woocommerce_qliro_one_settings', array() );
 
-		// If all locations are set to none, disable the banner widget.
-		$banner_cart_location = sanitize_text_field( $settings['banner_widget_cart_placement_location'] ?? 'woocommerce_cart_collaterals' );
-		$banner_location      = sanitize_text_field( $settings['banner_widget_placement_location'] ?? 'none' );
-		$banner_enabled       = ( 'none' === $banner_cart_location && 'none' === $banner_location ) ? 'no' : 'yes';
-		update_option( 'woocommerce_qliro_one_banner_widget_enabled', $banner_enabled );
-
-		// If the payment widget location is set to none, disable the payment widget.
-		$payment_location = sanitize_text_field( $settings['payment_widget_placement_location'] ?? '15' );
-		$payment_enabled  = ( 'none' === $payment_location ) ? 'no' : 'yes';
-		update_option( 'woocommerce_qliro_one_payment_widget_enabled', $payment_enabled );
+		// Written by 1.12.0 but never read; the widgets now use the placement settings.
+		delete_option( 'woocommerce_qliro_one_banner_widget_enabled' );
+		delete_option( 'woocommerce_qliro_one_payment_widget_enabled' );
 
 		$om_advanced_settings = sanitize_text_field( $settings['om_advanced_settings'] ?? 'no' );
 

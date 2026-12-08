@@ -1,24 +1,134 @@
 === Qliro for WooCommerce ===
 Contributors: krokedil
-Tags: woocommerce, qliro, ecommerce, e-commerce, checkout
+Tags: woocommerce, qliro, ecommerce, checkout, payment-gateway
 Donate link: https://krokedil.com
 Requires at least: 5.9
-Tested up to: 6.9
+Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 5.0.0
-WC tested up to: 10.6.1
-Stable tag: 2.2.3
+WC tested up to: 11.3.1
+Stable tag: 2.5.2
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
+== Description ==
 
+Qliro for WooCommerce connects your WooCommerce store to the Qliro Checkout. Once configured, customers can complete their purchase using the payment methods offered by Qliro, such as invoice, partial payment, card, and direct bank transfers, directly from your checkout page.
+
+The plugin replaces the standard WooCommerce checkout with the embedded Qliro Checkout iframe, and synchronises the WooCommerce order with Qliro throughout the order lifecycle, including capture, cancel, and refund.
+
+= Features =
+
+- Embedded Qliro Checkout on the WooCommerce checkout page.
+- Order management from the WooCommerce admin: capture, cancel, and refund orders in Qliro.
+- Support for WooCommerce Subscriptions.
+- Support for Pay for order.
+- Support for gift cards.
+- Support for integrated shipping with Ingrid and nShift via the Krokedil Shipping Connector.
+- Support for High-Performance Order Storage (HPOS).
+- Country selector for multi-market stores.
+- Payment widget and banner widget shortcodes for product and cart pages.
+
+= Requirements =
+
+- WooCommerce 5.0 or higher.
+- PHP 7.4 or higher.
+- A merchant agreement with Qliro. Visit [qliro.com](https://www.qliro.com/) to sign up.
+
+= Documentation =
+
+Setup instructions and reference material are available in the [plugin documentation]().
 == Installation ==
-1. Upload plugin folder to to the "/wp-content/plugins/" directory.
+
+1. Upload the plugin folder to the "/wp-content/plugins/" directory, or install the plugin through the WordPress plugins screen.
 2. Activate the plugin through the "Plugins" menu in WordPress.
-3. Go WooCommerce Settings –> Payment Gateways and configure your Qliro settings.
-4. Read more about the configuration process in the [plugin documentation](https://docs.krokedil.com/qliro-one-for-woocommerce/).
+3. Go to WooCommerce -> Settings -> Payments and configure your Qliro settings.
+4. Read more about the configuration process in the [plugin documentation](https://docs.krokedil.com/qliro-for-woocommerce/).
+
+== Frequently Asked Questions ==
+
+= Where do I get a Qliro merchant account? =
+
+You need to sign a merchant agreement with Qliro. Visit [qliro.com](https://www.qliro.com/) to get started.
+
+= Where can I find the documentation? =
+
+The plugin documentation is available at [docs.krokedil.com/qliro-for-woocommerce](https://docs.krokedil.com/qliro-for-woocommerce/).
+
+= Where do I get support? =
+
+Support for this plugin is handled via support@qliro.com.
+
+
+== Screenshots ==
+
+1. The Qliro Checkout displayed on the WooCommerce checkout page.
+2. The Qliro settings page in the WooCommerce admin.
+3. The Qliro order metabox on the WooCommerce order edit page.
 
 == Changelog ==
+= 2026-11-16    - version 2.5.2 =
+* Misc          - Replaced the old Jest end-to-end setup with Codeception test suites (Integration, Harness and EndToEnd) and a pull request workflow that runs them. No change to the plugin itself.
+* Fix           - Shipping prices that change after the checkout has loaded are now sent to Qliro. Rates repriced by a third-party shipping plugin could previously leave Qliro holding the original price, which made the capture fail.
+* Fix           - Orders are no longer placed with a different total than the one paid in Qliro when the cart is changed in another browser tab. The checkout now rejects the order and reloads with the updated total. If an amount mismatch still reaches the confirmation, the order is set to On hold with an order note instead of being marked as paid.
+* Fix           - The "Add Qliro discount" button is now disabled on partially captured orders, and such requests are rejected. A discount larger than the amount left to capture could previously make the remaining capture fail and put the order On hold. Capture the full order first, then add the discount.
+
+= 2026-10-26    - version 2.5.1 =
+* Enhancement   - Masked customer personal data, credentials and callback tokens in the plugin log. Masking can be turned off while debugging with the krokedil_wp_api_mask_log_data filter.
+* Fix           - Adding discounts for orders first captured in the Qliro portal no longer fails with an "Expected type 'Capture'" or "The order has already been captured".
+* Fix           - Checkout updates are no longer slowed down by PostNord pickup point lookups from WooCommerce PostNord Shipping. The lookup now runs once per shipping calculation instead of once per shipping rate, and is skipped entirely when the shipping options are not shown in the Qliro iframe.
+* Fix           - Orders are no longer marked as paid when the confirmation page or a Qliro push is reached without a successful payment in Qliro. This most affected orders paid through "Pay for order".
+
+= 2026-09-21    - version 2.5.0 =
+* Feature       - Added support for the new FastTrack checkout flow that lets logged-in shoppers and returning customers pre-fill their information, creating a smoother shopping experience.
+* Tweak         - The product level setting previously called "Require ID verification" is now called "Require identity verification".
+
+= 2026-09-07    - version 2.4.0 =
+* Feature       - Customers can now change the payment card on a subscription, and are told if the card was not registered.
+* Fix           - Selecting a shipping option or pickup point whose address contains an apostrophe no longer causes the selection to be dropped in WooCommerce,which resulted in mismatching totals and orders registered with the wrong shipping method.
+* Fix           - A shipping option selected in the Qliro iframe just before the purchase is completed is now always applied to the WooCommerce order, instead of the order potentially being placed with the previously selected option.
+
+= 2026-09-02    - version 2.3.0 =
+* Feature       - You can now apply discounts to captured orders.
+* Enhancement   - Scheduled actions related to an order are now shown in the order metabox, to make troubleshooting easier.
+* Enhancement   - The return fee on refunds is now explained in the order admin, and shown to the customer in refund emails and on the My Account page.
+* Enhancement   - Strengthened the permission and request validation checks on the Qliro order actions in the WooCommerce admin.
+* Enhancement   - The refused and on-hold checkout callbacks are now confirmed against the Qliro API before the order status is changed, and the third-party notifications endpoint now verifies that its callback token was issued for the order the notification refers to.
+* Enhancement   - Products whose SKU contains characters that Qliro does not accept are now flagged when the product is saved, and customers get a clear message in the checkout.
+
+= 2026-08-17    - version 2.2.10 =
+* Fix           - Fixed the confirmation page showing up blank after a completed purchase on some server setups.
+* Fix           - Fixed failed subscription renewals staying On hold, which left WooCommerce Subscriptions unable to retry them.
+* Fix           - Fixed subscription renewals failing to retry after a declined payment. Renewal payments are now created with a temporary reference that is replaced by the order number once the payment goes through, so a failed renewal can be retried as many times as needed.
+* Fix           - Fixed renewals that cover several subscriptions being charged once per subscription, which could leave extra payment reservations at Qliro.
+* Fix           - Fixed a declined subscription renewal never being retried. When "Retry Failed Payments" is enabled in the WooCommerce Subscriptions settings, a renewal that Qliro declines now has the store's retry rules applied to it, so the renewal order is moved on and retried according to those rules instead of being left as failed.
+* Fix           - Fixed a PHP warning that was logged during checkout when no shipping method had been selected yet, which happens when the store hides shippingcosts until an address is entered.
+
+= 2026-08-03    - version 2.2.9 =
+* Enhancement   - Improved user-facing error handling with clearer notices containing more descriptive information.
+* Enhancement   - Improve the validation of the callbacks from Qliro when storing card tokens and processing notifications.
+* Enhancement   - Hardened the save-card and subscription preauthorization callbacks: the order is now identified from a signed per-order token in the callback URL rather than the request body, and the saved card details and preauthorization outcome are re-fetched from the Qliro API instead of being trusted from the callback body.
+* Enhancement   - Added an `x-platform: WooCommerce` HTTP header to all requests sent to the Qliro API.
+
+= 2026-06-15    - version 2.2.8 =
+* Fix           - Fixed an issue where a subscription renewal declined by Qliro could still be processed as a successful payment. Failed renewals are now correctly handled and marked as payment failed in WooCommerce.
+
+= 2026-05-28    - version 2.2.7 =
+* Fix           - Resolved a checkout error introduced by WooCommerce 10.8.0, where shipping phone became a required field. The shipping phone value is now populated correctly.
+
+= 2026-05-27    - version 2.2.6 =
+* Tweak         - Fixed an edge case where an empty cart could trigger an unnecessary Qliro order creation on the checkout page, as a safeguard for when WooCommerce's built-in redirect does not occur.
+* Fix           - Fixed an issue that could cause a fatal error during checkout when a zero-amount fee was applied to the cart.
+
+= 2026-05-11    - version 2.2.5 =
+* Tweak         - Changed sync button text from 'with qliro' to 'to qliro'.
+* Fix           - Added the request URL as the 2nd parameter to the 'http_headers_useragent' filter which is required for other plugins that hook onto this filter that need the URL to modify the user agent string accordingly.
+
+= 2026-04-07    - version 2.2.4 =
+* Tweak         - Added a locking mechanism in the confirmation step to prevent a race condition that could lead to an order being processed more than once.
+* Tweak         - Added preauthorization processing for subscription renewal. This puts a renewal order on-hold until it has been confirmed by Qliro for further processing.
+* Fix           - Prevent the order from entering an invalid needs payment state when the 'qliro_check_if_needs_payment' filter is active and set to false. This would make a 'Pay' button appear on the order received page even for completed purchases.
+
 = 2026-03-18    - version 2.2.3 =
 * Enhancement   - Extended logging in callback handling card tokenzation for subscription.
 * Enhancement   - Adds Matkahuolto as a selectable shipping Brand for Qliro shipping method instance settings.

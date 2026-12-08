@@ -15,6 +15,10 @@ class Qliro_Order_Utility {
 	public const TRANSACTION_TYPE_PREAUTH = 'Preauthorization';
 	public const TRANSACTION_TYPE_CAPTURE = 'Capture';
 
+	public const TRANSACTION_STATUS_SUCCESS    = 'Success';
+	public const TRANSACTION_STATUS_ONHOLD     = 'OnHold';
+	public const TRANSACTION_STATUS_IN_PROCESS = 'InProcess';
+
 	public const PROCESSING_TRANSACTION_TYPES = array(
 		self::TRANSACTION_TYPE_DEBIT,
 		self::TRANSACTION_TYPE_PREAUTH,
@@ -46,6 +50,35 @@ class Qliro_Order_Utility {
 	}
 
 	/**
+	 * Whether the amount paid in Qliro differs from the WooCommerce order total.
+	 *
+	 * Unit prices are sent to Qliro rounded to two decimals, so each unit of a line item (and each fee or shipping line) may drift by half a cent. Differences within that rounding are not treated as a mismatch.
+	 *
+	 * @param float|int $qliro_total The amount paid in Qliro.
+	 * @param WC_Order  $order The WooCommerce order.
+	 *
+	 * @return bool
+	 */
+	public static function is_amount_mismatch( $qliro_total, $order ) {
+		// Compare in cents to avoid floating point errors.
+		$qliro_cents = (int) round( floatval( $qliro_total ) * 100 );
+		$order_cents = (int) round( floatval( $order->get_total() ) * 100 );
+
+		// Nothing has been paid for a free order (e.g., a free trial).
+		if ( 0 === $qliro_cents && 0 === $order_cents ) {
+			return false;
+		}
+
+		$rounded_lines = count( $order->get_items( array( 'fee', 'shipping' ) ) );
+		foreach ( $order->get_items() as $item ) {
+			$rounded_lines += absint( $item->get_quantity() );
+		}
+
+		// Half a cent per rounded line, compared in whole numbers.
+		return 2 * abs( $qliro_cents - $order_cents ) > $rounded_lines;
+	}
+
+	/**
 	 * Get the currency of the Qliro order.
 	 *
 	 * @param array $qliro_order The Qliro order.
@@ -54,6 +87,46 @@ class Qliro_Order_Utility {
 	 */
 	public static function get_qliro_order_currency( $qliro_order ) {
 		return $qliro_order['Currency'] ?? '';
+	}
+
+	/**
+	 * Check whether the Qliro order has any successful payment transaction.
+	 *
+	 * @param array $qliro_order The Qliro order.
+	 *
+	 * @return bool True if at least one processing or capture transaction succeeded.
+	 */
+	public static function has_successful_payment( $qliro_order ) {
+		$transactions = $qliro_order['PaymentTransactions'] ?? array();
+		$paid_types   = array_merge( self::PROCESSING_TRANSACTION_TYPES, array( self::TRANSACTION_TYPE_CAPTURE ) );
+
+		foreach ( $transactions as $transaction ) {
+			$type   = $transaction['Type'] ?? '';
+			$status = $transaction['Status'] ?? '';
+
+			if ( in_array( $type, $paid_types, true ) && self::TRANSACTION_STATUS_SUCCESS === $status ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Check whether Qliro is still processing a transaction on the order.
+	 *
+	 * @param array $qliro_order The Qliro order.
+	 *
+	 * @return bool
+	 */
+	public static function has_transaction_in_process( $qliro_order ) {
+		foreach ( $qliro_order['PaymentTransactions'] ?? array() as $transaction ) {
+			if ( self::TRANSACTION_STATUS_IN_PROCESS === ( $transaction['Status'] ?? '' ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -130,6 +203,20 @@ class Qliro_Order_Utility {
 		}
 
 		return $transaction_ids;
+	}
+
+	/**
+	 * Get the id of the last reported successful capture transaction stored on the WooCommerce order.
+	 *
+	 * @param WC_Order $wc_order The WooCommerce order.
+	 *
+	 * @return int|string|null The capture transaction id, or null if none was found.
+	 */
+	public static function get_last_capture_transaction_id( $wc_order ) {
+		$transactions = $wc_order->get_meta( '_qliro_payment_transactions' )['transactions'] ?? array();
+		$captures     = wp_list_filter( $transactions, array( 'type' => self::TRANSACTION_TYPE_CAPTURE ) );
+
+		return end( $captures )['transaction_id'] ?? null;
 	}
 
 	/**

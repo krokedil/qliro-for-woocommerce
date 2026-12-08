@@ -87,6 +87,28 @@ class Qliro_One_Metabox extends OrderMetabox {
 		if ( $order_sync_disabled ) {
 			self::output_info( __( 'Order management', 'qliro-for-woocommerce' ), __( 'Disabled', 'qliro-for-woocommerce' ) );
 		}
+
+		$confirmation_id = $order->get_meta( '_qliro_one_order_confirmation_id' );
+		if ( ! empty( $confirmation_id ) ) {
+			$scheduled_actions = Qliro_Scheduled_Actions::get_scheduled_actions( $confirmation_id );
+			$completed_count   = count( $scheduled_actions['complete'] );
+			$failed_count      = count( $scheduled_actions['failed'] );
+			$pending_count     = count( $scheduled_actions['pending'] );
+			$link_text         = sprintf(
+				/* translators: 1: completed actions count, 2: failed actions count, 3: pending actions count. */
+				__( '%1$s completed, %2$s failed, %3$s pending', 'qliro-for-woocommerce' ),
+				number_format_i18n( $completed_count ),
+				number_format_i18n( $failed_count ),
+				number_format_i18n( $pending_count )
+			);
+			$link_url = admin_url( 'admin.php?page=wc-status&tab=action-scheduler&s=' . rawurlencode( $confirmation_id ) . '&action=-1&paged=1&action2=-1' );
+
+			self::output_info(
+				__( 'Scheduled actions', 'qliro-for-woocommerce' ),
+				'<a target="_blank" rel="noopener noreferrer" href="' . esc_url( $link_url ) . '">' . esc_html( $link_text ) . '</a>'
+			);
+		}
+
 		echo '<br />';
 
 		self::output_sync_order_button( $order, $qliro_order, $last_transaction, $order_sync_disabled, $qliro_total );
@@ -112,6 +134,10 @@ class Qliro_One_Metabox extends OrderMetabox {
 					),
 				),
 				'orderId' => $this->get_id(),
+				'i18n'    => array(
+					'orderSyncFailed' => __( 'Failed to toggle order management. Please try again.', 'qliro-for-woocommerce' ),
+					'dismissNotice'   => __( 'Dismiss this notice', 'qliro-for-woocommerce' ),
+				),
 			);
 			wp_localize_script( 'qliro-one-metabox', 'qliroMetaboxParams', $localize_data );
 		}
@@ -146,15 +172,18 @@ class Qliro_One_Metabox extends OrderMetabox {
 			case 'missing_parameters':
 				$notice = __( 'Missing parameters to add the discount. Please try again.', 'qliro-for-woocommerce' );
 				break;
+			case 'partially_captured':
+				$notice = __( 'Discounts cannot be added to partially captured orders. Capture the full order first, then add the discount.', 'qliro-for-woocommerce' );
+				break;
 			default:
 				return;
 		}
 
-		$notice  = '<div class="notice notice-error is-dismissible">';
-		$notice .= "<p>{$notice}</p>";
-		$notice .= '</div>';
+		$html  = '<div class="notice notice-error is-dismissible">';
+		$html .= '<p>' . esc_html( $notice ) . '</p>';
+		$html .= '</div>';
 
-		echo wp_kses_post( $notice );
+		echo wp_kses_post( $html );
 	}
 
 	/**
@@ -290,7 +319,7 @@ class Qliro_One_Metabox extends OrderMetabox {
 		}
 
 		self::output_action_button(
-			__( 'Sync order with Qliro', 'qliro-for-woocommerce' ),
+			__( 'Sync order to Qliro', 'qliro-for-woocommerce' ),
 			$action_url,
 			false,
 			$classes

@@ -19,6 +19,11 @@ use Automattic\WooCommerce\Internal\DataStores\Orders\CustomOrdersTableControlle
 function qliro_one_maybe_create_order() {
 	$cart    = WC()->cart;
 	$session = WC()->session;
+
+	if ( $cart->is_empty() ) {
+		return null;
+	}
+
 	// try to get id from session.
 	$qliro_one_order_id = $session->get( 'qliro_one_order_id' );
 	$cart->calculate_fees();
@@ -60,6 +65,7 @@ function qliro_one_maybe_create_order() {
 	// store id.
 	$session->set( 'qliro_one_order_id', $qliro_order['OrderId'] );
 	$session->set( 'qliro_one_last_update_hash', Qliro_One_Checkout::calculate_hash() );
+	$session->set( 'qliro_one_last_update_amount_hash', Qliro_One_Checkout::calculate_amount_hash() );
 	// get qliro order.
 	return QLIRO_WC()->api->get_qliro_one_order( $session->get( 'qliro_one_order_id' ) );
 }
@@ -107,13 +113,10 @@ function qliro_one_print_error_message( $wp_error ) {
 		$error_message = implode( ' ', $error_message );
 	}
 
-	if ( is_ajax() ) {
-		if ( function_exists( 'wc_add_notice' ) ) {
+	if ( is_ajax() && function_exists( 'wc_add_notice' ) ) {
 			wc_add_notice( $error_message, 'error' );
-		}
-	} elseif ( function_exists( 'wc_add_notice' ) ) {
-		// Add to the queue to be printed later. This allows the notice to be displayed along the other notices.
-		wc_add_notice( $error_message, 'error' );
+	} elseif ( function_exists( 'wc_print_notice' ) ) {
+		wc_print_notice( $error_message, 'error' );
 	}
 }
 
@@ -128,6 +131,7 @@ function qliro_one_unset_sessions() {
 	WC()->session->__unset( 'qliro_one_merchant_reference' );
 	WC()->session->__unset( 'qliro_one_order_id' );
 	WC()->session->__unset( 'qliro_one_last_update_hash' );
+	WC()->session->__unset( 'qliro_one_last_update_amount_hash' );
 }
 
 /**
@@ -164,6 +168,12 @@ function qliro_confirm_order( $order ) {
 		return false;
 	}
 
+	// An amount mismatch has already been flagged, and needs to be handled by the merchant.
+	if ( ! empty( $order->get_meta( '_qliro_amount_mismatch' ) ) ) {
+		Qliro_One_Logger::log( sprintf( 'Aborting qliro_confirm_order function. WooCommerce order %s has already been flagged for an amount mismatch.', $order->get_order_number() ) );
+		return false;
+	}
+
 	$order_id       = $order->get_id();
 	$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
 
@@ -196,6 +206,15 @@ function qliro_confirm_order( $order ) {
 				return false;
 			}
 		}
+
+		// The confirmation page can be reached without paying, so require a paid transaction from Qliro.
+		if ( ! Qliro_Order_Utility::has_successful_payment( $qliro_order ) ) {
+			Qliro_One_Logger::log( "Aborting confirmation of WooCommerce order {$order_id}: Qliro order {$qliro_order_id} has no successful payment transaction." );
+			return false;
+		}
+
+		$qliro_total    = Qliro_Order_Utility::get_qliro_order_total( $qliro_order );
+		$qliro_currency = $qliro_order['Currency'] ?? '';
 
 		$order = wc_get_order( $order_id );
 
@@ -231,7 +250,24 @@ function qliro_confirm_order( $order ) {
 			$order->update_meta_data( '_ppu_upsell_urgency_deadline', strtotime( $qliro_order['Upsell']['EligibleForUpsellUntil'] ) );
 		}
 
-		$order->payment_complete( $qliro_order_id );
+		// The amount paid in Qliro can differ from the order total if the cart was changed while the payment was processed.
+		if ( Qliro_Order_Utility::is_amount_mismatch( $qliro_total, $order ) ) {
+			$order->set_transaction_id( $qliro_order_id );
+			$order->update_meta_data( '_qliro_amount_mismatch', 'yes' );
+			$order->update_status(
+				'on-hold',
+				sprintf(
+					// translators: 1: the amount paid in Qliro, 2: the WooCommerce order total, 3: the currency.
+					__( 'The amount paid in Qliro (%1$s %3$s) does not match the order total (%2$s %3$s). Please verify the order in the Qliro portal before processing it.', 'qliro-for-woocommerce' ),
+					wc_format_decimal( $qliro_total, 2 ),
+					wc_format_decimal( $order->get_total(), 2 ),
+					$qliro_currency
+				)
+			);
+			Qliro_One_Logger::log( "Amount mismatch for WooCommerce order {$order_id}: Qliro order {$qliro_order_id} was paid {$qliro_total}, order total is {$order->get_total()}. Order set to on-hold." );
+		} else {
+			$order->payment_complete( $qliro_order_id );
+		}
 
 		foreach ( $qliro_order['PaymentTransactions'] as $payment_transaction ) {
 			if ( 'Success' === $payment_transaction['Status'] ) {
@@ -667,6 +703,40 @@ function qliro_one_format_fee_reference( $fee_name ) {
 }
 
 /**
+ * Get the characters in a merchant reference that Qliro does not accept.
+ *
+ * @param string $reference The reference (product SKU) to check.
+ *
+ * @return array Unique disallowed characters, empty if the reference is valid.
+ */
+function qliro_one_get_invalid_reference_characters( $reference ) {
+	preg_match_all( "/[^\p{L}\s(.)'\-_&,\/–+0-9:|]/u", (string) $reference, $matches );
+
+	return array_values( array_unique( $matches[0] ) );
+}
+
+/**
+ * Get the merchant facing warning for a SKU that Qliro will reject, or an empty string if the SKU is valid.
+ *
+ * @param string $sku The product SKU.
+ *
+ * @return string
+ */
+function qliro_one_get_invalid_sku_notice( $sku ) {
+	$invalid_characters = qliro_one_get_invalid_reference_characters( $sku );
+	if ( empty( $invalid_characters ) ) {
+		return '';
+	}
+
+	return sprintf(
+		/* translators: 1: the product SKU, 2: comma separated list of the characters Qliro does not accept. */
+		__( 'The SKU %1$s contains characters that Qliro doesn\'t accept (%2$s). Customers will not be able to complete Qliro checkout with this product in their cart. Remove the highlighted characters — Qliro allows letters, numbers, spaces and ( . ) \' - _ &amp; , / – + : |.', 'qliro-for-woocommerce' ),
+		'<strong>' . esc_html( $sku ) . '</strong>',
+		esc_html( implode( ', ', $invalid_characters ) )
+	);
+}
+
+/**
  * Get the billing country from the checkout, or the store base location if not set.
  *
  * @return string
@@ -674,6 +744,41 @@ function qliro_one_format_fee_reference( $fee_name ) {
 function qliro_one_get_billing_country() {
 	$base_location = wc_get_base_location();
 	return apply_filters( 'qliro_one_billing_country', WC()->checkout()->get_value( 'billing_country' ) ?? $base_location['country'] );
+}
+
+/**
+ * Format a phone number to the international format that Qliro expects, e.g. +46701234567.
+ *
+ * @param string $phone The phone number to format.
+ * @param string $country The country code to get the calling code from, if the number is not already international.
+ *
+ * @return string The phone number in international format, or an empty string.
+ */
+function qliro_one_format_mobile_number( $phone, $country = '' ) {
+	// Keep digits, and a plus sign only if it is the first character.
+	$phone = preg_replace( '/(?!^\+)[^0-9]/', '', trim( (string) $phone ) );
+
+	if ( empty( ltrim( $phone, '+' ) ) ) {
+		return '';
+	}
+
+	// The international call prefix is interchangeable with a plus sign.
+	if ( 0 === strpos( $phone, '00' ) ) {
+		$phone = '+' . substr( $phone, 2 );
+	}
+
+	if ( 0 === strpos( $phone, '+' ) ) {
+		return $phone;
+	}
+
+	$calling_code = empty( $country ) ? '' : WC()->countries->get_country_calling_code( $country );
+
+	if ( empty( $calling_code ) ) {
+		return '';
+	}
+
+	// Drop the national trunk prefix before adding the calling code.
+	return $calling_code . ltrim( $phone, '0' );
 }
 
 /**

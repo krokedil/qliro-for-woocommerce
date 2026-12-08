@@ -33,3 +33,20 @@ tmp*
 pnpm-lock.yaml
 
 /.changelogs
+
+phpstan.neon
+phpstan-baseline.neon
+phpstan-bootstrap.php
+codeception.yml
+allurerc.mjs
+allurerc.single.mjs
+
+# WP Playground dev environment (@krokedil/wp-playground-tools).
+playground.config.mjs
+/tools
+/.claude
+CLAUDE.md
+.nvmrc
+.playground
+/pr-screenshots
+.env

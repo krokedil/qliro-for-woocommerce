@@ -14,6 +14,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Qliro_One_Order_Management {
 
+	public const CAPTURE_RETRY_HOOK  = 'qliro_retry_capture';
+	public const CAPTURE_RETRY_GROUP = 'qliro_order_management';
+	public const CAPTURE_RETRY_DELAY = 30;
+	public const CAPTURE_MAX_RETRIES = 5;
+
 	/**
 	 * The plugin settings.
 	 *
@@ -30,8 +35,11 @@ class Qliro_One_Order_Management {
 
 		add_action( 'woocommerce_admin_order_items_after_shipping', array( $this, 'add_return_fee_order_lines_html' ), PHP_INT_MAX );
 		add_action( 'woocommerce_after_order_refund_item_name', array( $this, 'show_return_fee_info' ) );
+		add_action( 'woocommerce_admin_order_totals_after_refunded', array( $this, 'add_return_fee_to_order_totals_summary' ) );
+		add_filter( 'woocommerce_order_refund_get_reason', array( $this, 'add_return_fee_info_to_refund_reason' ), 10, 2 );
 
-		add_action( 'woocommerce_process_shop_order_meta', array( $this, 'maybe_sync_order' ), 9999, 2 );
+		add_action( 'woocommerce_process_shop_order_meta', array( $this, 'maybe_sync_order' ), 9999 );
+		add_action( self::CAPTURE_RETRY_HOOK, array( $this, 'retry_capture' ), 10, 2 );
 
 		// Register the action to set the transaction meta data when reading the Qliro order from the admin endpoint.
 		add_action( 'qliro_admin_order_received', Qliro_Order_Utility::class . '::maybe_update_transaction_meta', 10, 2 );
@@ -81,15 +89,21 @@ class Qliro_One_Order_Management {
 	 *
 	 * @param int      $order_id The WooCommerce order ID.
 	 * @param WC_Order $order The WooCommerce order.
+	 * @param int      $attempt The number of retries already made for this capture.
 	 */
-	public function capture_qliro_one_order( $order_id, $order ) {
+	public function capture_qliro_one_order( $order_id, $order, $attempt = 0 ) {
 		if ( qliro_is_fully_captured( $order ) ) {
 			return;
 		}
 
 		// Read the Qliro order first to ensure we have the latest transaction data before proceeding.
 		$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
-		QLIRO_WC()->api->get_qliro_one_admin_order( $qliro_order_id, $order );
+		$qliro_order    = QLIRO_WC()->api->get_qliro_one_admin_order( $qliro_order_id, $order );
+
+		// Qliro rejects the capture while another transaction is in process, e.g. the new preauthorization created when the merchant reference is updated.
+		if ( ! is_wp_error( $qliro_order ) && Qliro_Order_Utility::has_transaction_in_process( $qliro_order ) && $this->maybe_schedule_capture_retry( $order, $attempt ) ) {
+			return;
+		}
 
 		$items = qliro_is_partially_captured( $order ) ? qliro_get_remaining_items_to_capture( $order ) : '';
 
@@ -102,12 +116,16 @@ class Qliro_One_Order_Management {
 			$system_code = $response->get_error_data()['ErrorCode'] ?? null;
 			if ( 'NO_ITEMS_LEFT_IN_RESERVATION' === $system_code ) {
 				$order->add_order_note( __( 'The order has already been captured.', 'qliro-for-woocommerce' ) );
-				$order->update_meta_data( '_qliro_order_captured', $order->get_meta( '_qliro_payment_transaction_id' ) );
+				$order->update_meta_data( '_qliro_order_captured', Qliro_Order_Utility::get_last_capture_transaction_id( $order ) ?? $order->get_meta( '_qliro_payment_transaction_id' ) );
+			} elseif ( 'OPERATION_NOT_SUPPORTED' === $system_code && $this->maybe_schedule_capture_retry( $order, $attempt ) ) {
+				// Qliro asks us to retry shortly, so the order is not set to On hold yet.
+				return;
 			} else {
 				// translators: %s is the error message from Qliro.
 				$order->update_status( 'on-hold', sprintf( __( 'The order failed to be captured with Qliro: %s.', 'qliro-for-woocommerce' ), $error_message ) );
 			}
 
+			$order->save();
 			return;
 		}
 
@@ -137,6 +155,102 @@ class Qliro_One_Order_Management {
 			$order->add_order_note( $order_note );
 		}
 		$order->save();
+	}
+
+	/**
+	 * Schedule a new capture attempt, unless the retries are used up.
+	 *
+	 * @param WC_Order $order The WooCommerce order.
+	 * @param int      $attempt The number of retries already made for this capture.
+	 *
+	 * @return bool True if a retry was scheduled or is already pending.
+	 */
+	private function maybe_schedule_capture_retry( $order, $attempt ) {
+		$attempt = absint( $attempt );
+		if ( $attempt >= self::CAPTURE_MAX_RETRIES ) {
+			return false;
+		}
+
+		// A new capture trigger must not start a second retry chain for the same order.
+		if ( $this->has_pending_capture_retry( $order->get_id() ) ) {
+			Qliro_One_Logger::log( "A capture retry is already pending for WooCommerce order {$order->get_id()}." );
+			return true;
+		}
+
+		$next_attempt = $attempt + 1;
+		$action_id    = as_schedule_single_action( time() + self::CAPTURE_RETRY_DELAY, self::CAPTURE_RETRY_HOOK, array( $order->get_id(), $next_attempt ), self::CAPTURE_RETRY_GROUP, true );
+
+		// Without a scheduled retry nothing would capture the order later, so let the caller set it to On hold instead.
+		if ( empty( $action_id ) ) {
+			Qliro_One_Logger::log( "Failed to schedule capture retry {$next_attempt} for WooCommerce order {$order->get_id()}." );
+			return false;
+		}
+
+		Qliro_One_Logger::log( "Qliro is processing another transaction for WooCommerce order {$order->get_id()}. Capture retry {$next_attempt} of " . self::CAPTURE_MAX_RETRIES . ' scheduled.' );
+		$order->add_order_note(
+			sprintf(
+				// translators: %1$d is the number of seconds until the retry, %2$d is the retry number, %3$d is the maximum number of retries.
+				__( 'Qliro is still processing a payment transaction for this order. The capture will be retried in %1$d seconds (retry %2$d of %3$d).', 'qliro-for-woocommerce' ),
+				self::CAPTURE_RETRY_DELAY,
+				$next_attempt,
+				self::CAPTURE_MAX_RETRIES
+			)
+		);
+		$order->save();
+
+		return true;
+	}
+
+	/**
+	 * Check whether a capture retry is already waiting to run for the order.
+	 *
+	 * @param int $order_id The WooCommerce order ID.
+	 *
+	 * @return bool
+	 */
+	private function has_pending_capture_retry( $order_id ) {
+		for ( $retry = 1; $retry <= self::CAPTURE_MAX_RETRIES; $retry++ ) {
+			$pending = as_get_scheduled_actions(
+				array(
+					'hook'     => self::CAPTURE_RETRY_HOOK,
+					'group'    => self::CAPTURE_RETRY_GROUP,
+					'args'     => array( $order_id, $retry ),
+					'status'   => ActionScheduler_Store::STATUS_PENDING,
+					'per_page' => 1,
+				),
+				'ids'
+			);
+
+			if ( ! empty( $pending ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Retry a capture that Qliro could not process earlier. Runs from Action Scheduler.
+	 *
+	 * @param int $order_id The WooCommerce order ID.
+	 * @param int $attempt The number of retries made, including this one.
+	 */
+	public function retry_capture( $order_id, $attempt ) {
+		$order = wc_get_order( $order_id );
+		if ( empty( $order ) || 'qliro_one' !== $order->get_payment_method() || ! self::is_order_sync_enabled( $order ) ) {
+			return;
+		}
+
+		// Like a regular capture, only capture while the order still has the capture status. It may have been moved, e.g. cancelled, while the retry was waiting.
+		$capture_status = str_replace( 'wc-', '', $this->settings['capture_status'] );
+		$cancel_status  = str_replace( 'wc-', '', $this->settings['cancel_status'] );
+		$is_cancelled   = $order->has_status( array( 'cancelled', 'refunded', 'failed', $cancel_status ) ) || $order->get_meta( '_qliro_order_canceled' );
+		if ( ! $order->has_status( $capture_status ) || $is_cancelled ) {
+			Qliro_One_Logger::log( "Skipping capture retry for WooCommerce order {$order_id}, the order has status {$order->get_status()}." );
+			return;
+		}
+
+		$this->capture_qliro_one_order( $order_id, $order, $attempt );
 	}
 
 	/**
@@ -387,24 +501,35 @@ class Qliro_One_Order_Management {
 		}
 
 		$applied_return_fees = apply_filters( 'qliro_applied_return_fees', array() );
-
-		// translators: refund amount, refund id.
-		$text = __( 'Processing a refund of %1$s with Qliro', 'qliro-for-woocommerce' );
+		$currency            = array( 'currency' => $order->get_currency() );
 
 		if ( ! empty( $applied_return_fees ) ) {
-			$total_return_fees = 0;
+			$manual_fees     = 0;
+			$calculated_fees = 0;
 			foreach ( $applied_return_fees as $return_fee ) {
-				$total_return_fees += $return_fee['PricePerItemIncVat'] ?? 0;
+				if ( 'return-fee-calculated' === ( $return_fee['MerchantReference'] ?? '' ) ) {
+					$calculated_fees += floatval( $return_fee['PricePerItemIncVat'] ?? 0 );
+				} else {
+					$manual_fees += floatval( $return_fee['PricePerItemIncVat'] ?? 0 );
+				}
 			}
 
-			$formatted_total_return_fees = wc_price( $total_return_fees, array( 'currency' => $order->get_currency() ) );
+			// Manual fees are not included in the refund amount, while calculated fees already are.
+			$gross_amount = $amount + $calculated_fees;
+			$net_amount   = $amount - $manual_fees;
 
-			// translators: return frees amount.
-			$extra_text = sprintf( __( ' (including return fees of %1$s)', 'qliro-for-woocommerce' ), $formatted_total_return_fees );
-			$text      .= $extra_text;
+			$formatted_text = sprintf(
+				// translators: 1: the total refund amount, 2: the return fee amount, 3: the amount paid back to the customer.
+				__( 'Processing a refund of %1$s with Qliro. Return fee %2$s deducted, %3$s paid back to the customer.', 'qliro-for-woocommerce' ),
+				wc_price( $gross_amount, $currency ),
+				wc_price( $manual_fees + $calculated_fees, $currency ),
+				wc_price( $net_amount, $currency )
+			);
+		} else {
+			// translators: %1$s: the refund amount.
+			$formatted_text = sprintf( __( 'Processing a refund of %1$s with Qliro', 'qliro-for-woocommerce' ), wc_price( $amount, $currency ) );
 		}
 
-		$formatted_text = sprintf( $text, wc_price( $amount, array( 'currency' => $order->get_currency() ) ) );
 		$order->add_order_note( $formatted_text );
 
 		$refund_order = wc_get_order( $refund_order_id );
@@ -508,32 +633,167 @@ class Qliro_One_Order_Management {
 	}
 
 	/**
-	 * Show the return fee info in the refund order.
+	 * Show a breakdown of how the return fee affects the refund under the refund line in the order admin.
 	 *
-	 * @param WC_Order $refund_order The refund order..
+	 * @param WC_Order_Refund $refund_order The refund order.
 	 */
 	public function show_return_fee_info( $refund_order ) {
-		$return_fees = $refund_order->get_meta( '_qliro_return_fees' );
-		// If its empty, just return.
-		if ( empty( $return_fees ) ) {
+		$fee_totals = self::get_return_fee_totals_for_refund( $refund_order );
+		$fee_total  = $fee_totals['manual'] + $fee_totals['calculated'];
+
+		// If the total is 0, just return.
+		if ( $fee_total <= 0 ) {
 			return;
 		}
 
-		$total = 0;
-		foreach ( $return_fees as $return_fee ) {
-			$total += $return_fee['PricePerItemIncVat'] ?? 0;
+		$currency = array( 'currency' => $refund_order->get_currency() );
+		// The refund total is negative. Manual fees are not included in the refund total, while calculated fees already are.
+		$refund_value         = $refund_order->get_total() - $fee_totals['calculated'];
+		$refunded_to_customer = $refund_order->get_total() + $fee_totals['manual'];
+		?>
+		<span class="qliro-return-fee-info display_meta" style="display: block; margin-top: 10px; color: #888; font-size: .92em!important;">
+			<span style="font-weight: bold;"><?php esc_html_e( 'Refund value: ', 'qliro-for-woocommerce' ); ?></span>
+			<?php echo wp_kses_post( wc_price( $refund_value, $currency ) ); ?><br>
+			<span style="font-weight: bold;"><?php esc_html_e( 'Return fee: ', 'qliro-for-woocommerce' ); ?></span>
+			<?php echo wp_kses_post( wc_price( $fee_total, $currency ) ); ?><br>
+			<span style="font-weight: bold;"><?php esc_html_e( 'Refunded to customer: ', 'qliro-for-woocommerce' ); ?></span>
+			<?php echo wp_kses_post( wc_price( $refunded_to_customer, $currency ) ); ?>
+		</span>
+		<?php
+	}
+
+	/**
+	 * Show the total return fee for the order in the order totals summary, after the refunded row.
+	 *
+	 * @param int $order_id The WooCommerce order id.
+	 * @return void
+	 */
+	public function add_return_fee_to_order_totals_summary( $order_id ) {
+		$order = wc_get_order( $order_id );
+
+		if ( ! $order || 'qliro_one' !== $order->get_payment_method() ) {
+			return;
 		}
 
-		// If the total is 0, just return.
-		if ( $total <= 0 ) {
+		$fee_total = self::get_return_fee_total_for_order( $order );
+		if ( $fee_total <= 0 ) {
 			return;
 		}
 		?>
-		<span class="qliro-return-fee-info display_meta" style="display: block; margin-top: 10px; color: #888; font-size: .92em!important;">
-			<span style="font-weight: bold;"><?php esc_html_e( 'Qliro return fee: ', 'qliro-for-woocommerce' ); ?></span>
-			<?php echo wp_kses_post( wc_price( $total, array( 'currency' => $refund_order->get_currency() ) ) ); ?>
-		</span>
+		<tr>
+			<td class="label"><?php esc_html_e( 'Return fee', 'qliro-for-woocommerce' ); ?>:</td>
+			<td width="1%"></td>
+			<td class="total"><?php echo wp_kses_post( wc_price( $fee_total, array( 'currency' => $order->get_currency() ) ) ); ?></td>
+		</tr>
 		<?php
+	}
+
+	/**
+	 * Add information about the deducted return fee to the refund reason shown to the customer.
+	 *
+	 * The reason is only modified while it is being rendered on the customer account page or in an
+	 * email to the customer, and is never persisted to the refund.
+	 *
+	 * @param string          $reason The refund reason.
+	 * @param WC_Order_Refund $refund The refund order.
+	 * @return string
+	 */
+	public function add_return_fee_info_to_refund_reason( $reason, $refund ) {
+		if ( ! $this->should_return_fee_info_be_shown() ) {
+			return $reason;
+		}
+
+		$order = wc_get_order( $refund->get_parent_id() );
+		if ( ! $order || 'qliro_one' !== $order->get_payment_method() ) {
+			return $reason;
+		}
+
+		$fee_totals = self::get_return_fee_totals_for_refund( $refund );
+		$fee_total  = $fee_totals['manual'] + $fee_totals['calculated'];
+		if ( $fee_total <= 0 ) {
+			return $reason;
+		}
+
+		$currency = array( 'currency' => $refund->get_currency() );
+		// Manual fees are not included in the refund total, so the amount paid back to the customer is the total minus the manual fees.
+		$refunded_to_customer = abs( $refund->get_total() + $fee_totals['manual'] );
+
+		$return_fee_info = sprintf(
+			// translators: 1: the return fee amount, 2: the amount paid back to the customer.
+			__( 'Return fee %1$s deducted, %2$s paid back to you.', 'qliro-for-woocommerce' ),
+			wc_price( $fee_total, $currency ),
+			wc_price( $refunded_to_customer, $currency )
+		);
+
+		// The space keeps the two apart in plain text emails, where the line break is stripped.
+		return empty( $reason ) ? $return_fee_info : $return_fee_info . ' <br>' . $reason;
+	}
+
+	/**
+	 * Whether the return fee information should be added to the refund reason.
+	 *
+	 * Only when rendering the customer account page or an email to the customer, so the modified
+	 * reason is never displayed in the admin or saved with the refund.
+	 *
+	 * @return bool
+	 */
+	private function should_return_fee_info_be_shown() {
+		if ( is_account_page() ) {
+			return true;
+		}
+
+		if ( did_action( 'woocommerce_email_order_details' ) ) {
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Get the return fee totals for a refund, split by how the fee was added.
+	 *
+	 * Manual fees are entered in the return fee row and are not included in the refund total,
+	 * while calculated fees are the difference between the original and the refunded order line
+	 * amounts and are therefore already part of the refund total.
+	 *
+	 * @param WC_Order_Refund $refund_order The refund order.
+	 * @return array The return fee totals including VAT, keyed by 'manual' and 'calculated'.
+	 */
+	public static function get_return_fee_totals_for_refund( $refund_order ) {
+		$fee_totals = array(
+			'manual'     => 0,
+			'calculated' => 0,
+		);
+
+		$return_fees = $refund_order->get_meta( '_qliro_return_fees' );
+		if ( empty( $return_fees ) ) {
+			return $fee_totals;
+		}
+
+		foreach ( $return_fees as $return_fee ) {
+			$type = 'return-fee-calculated' === ( $return_fee['MerchantReference'] ?? '' ) ? 'calculated' : 'manual';
+
+			$fee_totals[ $type ] += floatval( $return_fee['PricePerItemIncVat'] ?? 0 );
+		}
+
+		return $fee_totals;
+	}
+
+	/**
+	 * Get the total return fee including VAT for all refunds on an order.
+	 *
+	 * @param WC_Order $order The WooCommerce order.
+	 * @return float
+	 */
+	public static function get_return_fee_total_for_order( $order ) {
+		$total = 0;
+
+		foreach ( $order->get_refunds() as $refund_order ) {
+			$fee_totals = self::get_return_fee_totals_for_refund( $refund_order );
+			$total     += $fee_totals['manual'] + $fee_totals['calculated'];
+		}
+
+		return $total;
 	}
 
 	/**
@@ -575,10 +835,9 @@ class Qliro_One_Order_Management {
 	/**
 	 * Maybe sync the order with Qliro when the order is updated.
 	 *
-	 * @param int     $order_id The WooCommerce Order ID.
-	 * @param WP_Post $post The post object.
+	 * @param int $order_id The WooCommerce Order ID.
 	 */
-	public function maybe_sync_order( $order_id, $post ) {
+	public function maybe_sync_order( $order_id ) {
 
 		// If the order automatic sync on update is not enabled, bail.
 		if ( ! apply_filters( 'qliro_sync_order_on_update', false, $order_id ) ) {

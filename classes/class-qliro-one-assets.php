@@ -27,6 +27,7 @@ class Qliro_One_Assets {
 	public function __construct() {
 		add_action( 'wp_enqueue_scripts', array( $this, 'qoc_load_js' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'qoc_load_css' ) );
+		add_action( 'wp_enqueue_scripts', array( $this, 'load_add_card_js' ) );
 		add_action( 'admin_init', array( $this, 'register_admin_assets' ) );
 
 		// Admin scripts.
@@ -41,8 +42,36 @@ class Qliro_One_Assets {
 	 * @return string
 	 */
 	protected function qoc_is_script_debug_enabled() {
-		// return ( defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG ) ? '' : '.min';
 		return '';
+	}
+
+	/**
+	 * Loads the script that listens for Qliro's card created event on the add card page.
+	 *
+	 * @return void
+	 */
+	public function load_add_card_js() {
+		if ( ! Qliro_One_Subscriptions::is_add_card_page() ) {
+			return;
+		}
+
+		$handle = 'qliro-one-add-card';
+
+		wp_enqueue_script(
+			$handle,
+			QLIRO_WC_PLUGIN_URL . '/assets/js/qliro-one-add-card.js',
+			array(),
+			QLIRO_WC_VERSION,
+			true
+		);
+
+		wp_localize_script(
+			$handle,
+			'qliroAddCardParams',
+			array(
+				'accepted_message' => __( 'Your card was accepted. It will be used for upcoming renewals as soon as Qliro has confirmed it.', 'qliro-for-woocommerce' ),
+			)
+		);
 	}
 
 	/**
@@ -54,7 +83,8 @@ class Qliro_One_Assets {
 			return;
 		}
 		// If we are not on the checkout page, or we are on the order received page, or the pay for order page.
-		if ( ! is_checkout() || is_order_received_page() || is_wc_endpoint_url( 'order-pay' ) ) {
+		$pay_for_order = is_wc_endpoint_url( 'order-pay' );
+		if ( ! is_checkout() || is_order_received_page() || $pay_for_order ) {
 			return;
 		}
 
@@ -79,6 +109,7 @@ class Qliro_One_Assets {
 			'shipping_address_2',
 			'shipping_postcode',
 			'shipping_city',
+			'shipping_phone',
 			'shipping_state',
 			'shipping_country',
 			'shipping_company',
@@ -86,10 +117,7 @@ class Qliro_One_Assets {
 			'terms-field',
 			'_wp_http_referer',
 		);
-		$pay_for_order                = false;
-		if ( is_wc_endpoint_url( 'order-pay' ) ) {
-			$pay_for_order = true;
-		}
+
 		wp_register_script( 'qliro-for-woocommerce', $src, $dependencies, QLIRO_WC_VERSION, false );
 
 		wp_localize_script(
@@ -109,6 +137,11 @@ class Qliro_One_Assets {
 				'payForOrder'                 => $pay_for_order,
 				'iframeSnippet'               => qliro_wc_get_snippet(),
 				'customerTypeCookieName'      => apply_filters( 'qliro_one_customer_type_cookie_name', 'krokedil_customer_type' ),
+				'i18n'                        => array(
+					'checkoutError' => __( 'An error occurred during checkout. Please try again.', 'qliro-for-woocommerce' ),
+					'ajaxError'     => __( 'A server error occurred. Please reload the page and try again.', 'qliro-for-woocommerce' ),
+					'timeoutError'  => __( 'The request timed out. Please try again.', 'qliro-for-woocommerce' ),
+				),
 			)
 		);
 		wp_enqueue_script( 'qliro-for-woocommerce' );
@@ -188,8 +221,13 @@ class Qliro_One_Assets {
 			'captured_items'                          => ! empty( $captured_items ) ? wp_json_encode( $captured_items ) : '{}',
 			'shipping_checkbox_text'                  => __( 'Check this checkbox to include this shipping line in this capture.', 'qliro-for-woocommerce' ),
 			'fee_checkbox_text'                       => __( 'Check this checkbox to include this fee line in this capture.', 'qliro-for-woocommerce' ),
-			'with_return_fee_text'                    => __( 'with a return fee of', 'qliro-for-woocommerce' ),
-			'refund_amount_less_than_return_fee_text' => __( 'Refund amount is less than the return fee.', 'qliro-for-woocommerce' ),
+			// translators: 1: the return fee amount, 2: the amount paid back to the customer.
+			'return_fee_summary_text'                 => __( '(return fee %1$s deducted, %2$s paid back)', 'qliro-for-woocommerce' ),
+			'refund_amount_less_than_return_fee_text' => __( 'The return fee cannot be higher than the refund amount.', 'qliro-for-woocommerce' ),
+			'i18n'                                    => array(
+				'makeCaptureFailed' => __( 'An error occurred while making the capture. Please try again.', 'qliro-for-woocommerce' ),
+				'dismissNotice'     => __( 'Dismiss this notice', 'qliro-for-woocommerce' ),
+			),
 		);
 
 		$tiptip = 'jquery-blockui';

@@ -2,10 +2,10 @@
 # This file is distributed under the GPLv3 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Qliro for WooCommerce 2.2.3\n"
+"Project-Id-Version: Qliro for WooCommerce 2.5.1\n"
 "Report-Msgid-Bugs-To: "
 "https://wordpress.org/support/plugin/qliro-for-woocommerce\n"
-"POT-Creation-Date: 2026-03-18 09:35:30+00:00\n"
+"POT-Creation-Date: 2026-10-26 10:35:46+00:00\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -13,6 +13,11 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "X-Generator: grunt-wp-i18n 1.0.4\n"
+
+#: classes/class-qliro-one-ajax.php:51 classes/class-qliro-one-ajax.php:84
+#: classes/class-qliro-one-ajax.php:155 classes/class-qliro-one-ajax.php:207
+msgid "Security check failed. Please reload the page and try again."
+msgstr ""
 
 #: classes/class-qliro-one-ajax.php:169
 #. translators: %s is the error message from Qliro.
@@ -26,72 +31,122 @@ msgid ""
 "process. Payment transaction id: %s "
 msgstr ""
 
-#: classes/class-qliro-one-assets.php:186
+#: classes/class-qliro-one-ajax.php:212
+msgid "You do not have permission to change the order management setting."
+msgstr ""
+
+#: classes/class-qliro-one-ajax.php:216
+msgid "No order ID provided."
+msgstr ""
+
+#: classes/class-qliro-one-ajax.php:223
+msgid "Order not found."
+msgstr ""
+
+#: classes/class-qliro-one-assets.php:72
+msgid ""
+"Your card was accepted. It will be used for upcoming renewals as soon as "
+"Qliro has confirmed it."
+msgstr ""
+
+#: classes/class-qliro-one-assets.php:141
+msgid "An error occurred during checkout. Please try again."
+msgstr ""
+
+#: classes/class-qliro-one-assets.php:142
+msgid "A server error occurred. Please reload the page and try again."
+msgstr ""
+
+#: classes/class-qliro-one-assets.php:143
+msgid "The request timed out. Please try again."
+msgstr ""
+
+#: classes/class-qliro-one-assets.php:219
 msgid "Are you sure you wish to process this capture?"
 msgstr ""
 
-#: classes/class-qliro-one-assets.php:187
+#: classes/class-qliro-one-assets.php:220
 msgid "You must select at least one item to deliver."
 msgstr ""
 
-#: classes/class-qliro-one-assets.php:189
+#: classes/class-qliro-one-assets.php:222
 msgid "Check this checkbox to include this shipping line in this capture."
 msgstr ""
 
-#: classes/class-qliro-one-assets.php:190
+#: classes/class-qliro-one-assets.php:223
 msgid "Check this checkbox to include this fee line in this capture."
 msgstr ""
 
-#: classes/class-qliro-one-assets.php:191
-msgid "with a return fee of"
+#: classes/class-qliro-one-assets.php:225
+#. translators: 1: the return fee amount, 2: the amount paid back to the
+#. customer.
+msgid "(return fee %1$s deducted, %2$s paid back)"
 msgstr ""
 
-#: classes/class-qliro-one-assets.php:192
-msgid "Refund amount is less than the return fee."
+#: classes/class-qliro-one-assets.php:226
+msgid "The return fee cannot be higher than the refund amount."
 msgstr ""
 
-#: classes/class-qliro-one-callbacks.php:224
+#: classes/class-qliro-one-assets.php:228
+msgid "An error occurred while making the capture. Please try again."
+msgstr ""
+
+#: classes/class-qliro-one-assets.php:229
+#: classes/class-qliro-one-metabox.php:139
+msgid "Dismiss this notice"
+msgstr ""
+
+#: classes/class-qliro-one-callbacks.php:293
+msgid "Unknown error"
+msgstr ""
+
+#: classes/class-qliro-one-callbacks.php:317
+#. translators: 1: Qliro error reason
+msgid "Renewal preauthorization failed at Qliro: %s."
+msgstr ""
+
+#: classes/class-qliro-one-callbacks.php:381
 msgid "The order failed to be captured by Qliro."
 msgstr ""
 
-#: classes/class-qliro-one-callbacks.php:230
+#: classes/class-qliro-one-callbacks.php:387
 msgid "The order has been successfully captured by Qliro."
 msgstr ""
 
-#: classes/class-qliro-one-callbacks.php:234
+#: classes/class-qliro-one-callbacks.php:391
 msgid "The order has been fully captured by Qliro."
 msgstr ""
 
-#: classes/class-qliro-one-callbacks.php:254
+#: classes/class-qliro-one-callbacks.php:411
 msgid "The order failed to be cancelled by Qliro."
 msgstr ""
 
-#: classes/class-qliro-one-callbacks.php:260
-#: classes/class-qliro-one-callbacks.php:265
+#: classes/class-qliro-one-callbacks.php:417
+#: classes/class-qliro-one-callbacks.php:422
 msgid "The order has been successfully cancelled by Qliro."
 msgstr ""
 
-#: classes/class-qliro-one-callbacks.php:284
+#: classes/class-qliro-one-callbacks.php:441
 msgid "The order failed to be refunded by Qliro."
 msgstr ""
 
-#: classes/class-qliro-one-callbacks.php:288
+#: classes/class-qliro-one-callbacks.php:445
 msgid "The order has been successfully refunded by Qliro."
 msgstr ""
 
-#: classes/class-qliro-one-callbacks.php:328
+#: classes/class-qliro-one-callbacks.php:517
 msgid "The Qliro order was rejected by Qliro."
 msgstr ""
 
-#: classes/class-qliro-one-callbacks.php:352
+#: classes/class-qliro-one-callbacks.php:541
 #. translators: %s - WooCommerce order number, %s - Qliro Confirmation ID.
 msgid ""
 "Aborting onhold_checkout function. WooCommerce order %1$s with "
 "confirmation_id %2$s already confirmed."
 msgstr ""
 
-#: classes/class-qliro-one-callbacks.php:356
-#: includes/qliro-one-functions.php:184
+#: classes/class-qliro-one-callbacks.php:549
+#: includes/qliro-one-functions.php:196
 msgid "The Qliro order is on-hold and awaiting a status update from Qliro."
 msgstr ""
 
@@ -259,8 +314,8 @@ msgid ""
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:172
-#: classes/class-qliro-one-fields.php:270
-#: classes/class-qliro-one-fields.php:563
+#: classes/class-qliro-one-fields.php:278
+#: classes/class-qliro-one-fields.php:570
 msgid "here"
 msgstr ""
 
@@ -312,9 +367,9 @@ msgid "Country selector placement"
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:212
-#: classes/class-qliro-one-fields.php:517
-#: classes/class-qliro-one-fields.php:535
-#: classes/class-qliro-one-fields.php:572
+#: classes/class-qliro-one-fields.php:524
+#: classes/class-qliro-one-fields.php:542
+#: classes/class-qliro-one-fields.php:579
 msgid "Inactive/shortcode placement"
 msgstr ""
 
@@ -375,14 +430,31 @@ msgid ""
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:236
-msgid "Ask for newsletter signup"
+msgid "Qliro FastTrack"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:238
-msgid "Show signup newsletter field"
+#: classes/class-qliro-one-fields.php:237
+msgid "Enable Qliro FastTrack"
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:239
+msgid ""
+"If enabled, returning customers that Qliro recognizes go straight to a "
+"single payment step in the checkout, skipping both the identification and "
+"the payment method selection. Qliro needs to enable FastTrack on your "
+"merchant account before this setting has any effect, so please contact "
+"Qliro before enabling it."
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:244
+msgid "Ask for newsletter signup"
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:246
+msgid "Show signup newsletter field"
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:247
 msgid ""
 "If enabled, Qliro Checkout will ask the customer if they want to sign up "
 "for a newsletter. Read more about how you can use the response from this "
@@ -391,40 +463,40 @@ msgid ""
 "newsletter-settings/\">here</a>."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:245
+#: classes/class-qliro-one-fields.php:253
 msgid "Newsletter label"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:247
+#: classes/class-qliro-one-fields.php:255
 msgid "Newsletter signup label"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:248
+#: classes/class-qliro-one-fields.php:256
 msgid "Customize the label for the newsletter signup checkbox."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:249
-#: classes/requests/class-qliro-one-request.php:365
+#: classes/class-qliro-one-fields.php:257
+#: classes/requests/class-qliro-one-request.php:410
 msgid "Sign up for our newsletter"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:254
+#: classes/class-qliro-one-fields.php:262
 msgid "Ask for newsletter signup checked by default"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:256
+#: classes/class-qliro-one-fields.php:264
 msgid "Set signup newsletter field as checked by default"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:257
+#: classes/class-qliro-one-fields.php:265
 msgid "If enabled, Qliro Checkout will set signup newsletter as checked by default."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:264
+#: classes/class-qliro-one-fields.php:272
 msgid "Risk mitigation"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:269
+#: classes/class-qliro-one-fields.php:277
 #. translators: %s: link to product-level settings documentation
 msgid ""
 "Below you have the possibility to apply site-wide risk mitigation settings. "
@@ -432,26 +504,27 @@ msgid ""
 "individual product level, read more about it %s."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:274
-#: classes/class-qliro-one-product-tab.php:55
+#: classes/class-qliro-one-fields.php:282
+#: classes/class-qliro-one-product-tab.php:70
 msgid "Minimum customer age"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:276
+#: classes/class-qliro-one-fields.php:284
 msgid ""
 "Sets minimum customer age for all purchases, which then also prevents B2B "
 "purchases."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:282
+#: classes/class-qliro-one-fields.php:290
+#: classes/class-qliro-one-product-tab.php:78
 msgid "Require identity verification"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:283
+#: classes/class-qliro-one-fields.php:291
 msgid "Verify customers identity with BankID"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:285
+#: classes/class-qliro-one-fields.php:293
 msgid ""
 "If enabled and the order country is Sweden, the customer will always be "
 "asked to verify their identity with BankID when completing the purchase. "
@@ -459,27 +532,27 @@ msgid ""
 "instances."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:290
-#: classes/class-qliro-one-product-tab.php:70
+#: classes/class-qliro-one-fields.php:298
+#: classes/class-qliro-one-product-tab.php:85
 msgid "Has risk"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:292
+#: classes/class-qliro-one-fields.php:300
 msgid "Flag all products as has risk products"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:293
+#: classes/class-qliro-one-fields.php:301
 msgid ""
 "If enabled, all products in the order will be flagged as has risk products. "
 "This can be used to eg limit the list of available payment methods shown "
 "for customer."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:299
+#: classes/class-qliro-one-fields.php:307
 msgid "Upsell on WooCommerce thank you page"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:301
+#: classes/class-qliro-one-fields.php:309
 msgid ""
 "The plugin \"Post Purchase Upsell for WooCommerce\" is needed to enable "
 "upsell on the WooCommerce thank you page. Read more about it <a "
@@ -488,11 +561,11 @@ msgid ""
 ">here</a>."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:305
+#: classes/class-qliro-one-fields.php:313
 msgid "Upsell percentage"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:308
+#: classes/class-qliro-one-fields.php:316
 msgid ""
 "Set the max amount above the order value a customer can add to a Qliro "
 "order paid with a After Delivery payment. If you want higher than 10% you "
@@ -502,17 +575,17 @@ msgid ""
 ">here</a>."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:326
+#: classes/class-qliro-one-fields.php:333
 msgid ""
 "Manage settings related to an order after it has been created, such as when "
 "capture and cancelation with Qliro should be initiated etc."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:329
+#: classes/class-qliro-one-fields.php:336
 msgid "Capture order status"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:332
+#: classes/class-qliro-one-fields.php:339
 msgid ""
 "Select WooCommerce order status used to initiate capturing the order in "
 "Qliros system. Suggested and default is to use Completed. Please note that "
@@ -520,11 +593,11 @@ msgid ""
 "orders."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:337
+#: classes/class-qliro-one-fields.php:344
 msgid "Cancel order status"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:340
+#: classes/class-qliro-one-fields.php:347
 msgid ""
 "Select WooCommerce order status used to initiate canceling the order in "
 "Qliros system. Suggested and default is to use Cancelled. Please note that "
@@ -532,29 +605,31 @@ msgid ""
 "orders."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:345
+#: classes/class-qliro-one-fields.php:352
 msgid "Calculate return fee"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:346
+#: classes/class-qliro-one-fields.php:353
 msgid "Automatically calculate return fee on refunds"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:349
+#: classes/class-qliro-one-fields.php:356
 msgid ""
-"If enabled, then the Qliro return fee will be automatically calculated in "
-"the background if a refunded order line is less than the unit amount."
+"If enabled and you refund an order line at a lower amount than its original "
+"price, the difference is automatically sent to Qliro as a return fee. The "
+"fee is deducted from the amount Qliro pays back to the customer and is "
+"shown on the order and in the customer's refund details."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:353
+#: classes/class-qliro-one-fields.php:360
 msgid "Advanced pending status configuration"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:354
+#: classes/class-qliro-one-fields.php:361
 msgid "Enable advanced pending status configuration"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:355
+#: classes/class-qliro-one-fields.php:362
 msgid ""
 "There is a delay when a capture or cancellation is initiated and "
 "WooCommerce receives the response. Therefore you have the possibility to "
@@ -562,74 +637,74 @@ msgid ""
 "only in advanced situations."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:362
+#: classes/class-qliro-one-fields.php:369
 msgid "Pending capture order status"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:365
+#: classes/class-qliro-one-fields.php:372
 msgid ""
 "Select what WooCommerce order status to set the order to while WooCommerce "
 "wait for Qliro to tell us if the capture was successful or not."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:371
+#: classes/class-qliro-one-fields.php:378
 msgid "OK capture order status"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:374
+#: classes/class-qliro-one-fields.php:381
 msgid ""
 "Select what WooCommerce order status to set the order to when we get "
 "notified of a successful order capture from Qliro."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:380
+#: classes/class-qliro-one-fields.php:387
 msgid "Pending cancel order status"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:383
+#: classes/class-qliro-one-fields.php:390
 msgid ""
 "Select what WooCommerce order status to set the order to while we wait for "
 "Qliro to tell us if the cancelation was successful or not."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:389
+#: classes/class-qliro-one-fields.php:396
 msgid "OK cancel order status"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:392
+#: classes/class-qliro-one-fields.php:399
 msgid ""
 "Select what WooCommerce order status to set the order to when we get "
 "notified of a successful order cancelation from Qliro."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:405
+#: classes/class-qliro-one-fields.php:412
 msgid ""
 "Customize your checkout related to page layout, other payment method button "
 "text, colors and corner radius to make the look and feel of the checkout "
 "fit into your website in the best possible way."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:408
+#: classes/class-qliro-one-fields.php:415
 msgid "Checkout page layout"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:411
+#: classes/class-qliro-one-fields.php:418
 msgid "One column checkout"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:412
+#: classes/class-qliro-one-fields.php:419
 msgid "Two column checkout (Qliro in right column)"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:413
+#: classes/class-qliro-one-fields.php:420
 msgid "Two column checkout (Qliro in left column)"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:414
+#: classes/class-qliro-one-fields.php:421
 msgid "Two column checkout (Qliro in left column) - Storefront light"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:416
+#: classes/class-qliro-one-fields.php:423
 msgid ""
 "Choose layout to use on the Qliro checkout page. Read more about the "
 "options and how the checkout page template can be further customized <a "
@@ -638,95 +713,95 @@ msgid ""
 "introduction/#checkout-customization\">here</a>."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:421
+#: classes/class-qliro-one-fields.php:428
 msgid "Customize other payment method button text"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:423
+#: classes/class-qliro-one-fields.php:430
 msgid ""
 "Customize the <em>Select another payment method</em> button text that is "
 "displayed on the checkout page if other payment methods than Qliro is "
 "enabled. Leave blank to use the default (and translatable) text."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:432
+#: classes/class-qliro-one-fields.php:439
 msgid "Look and feel"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:437
+#: classes/class-qliro-one-fields.php:444
 msgid "Background color"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:439
+#: classes/class-qliro-one-fields.php:446
 msgid ""
 "If the background should be something else than white, set the preferred "
 "hex color. Only colors with saturation <= 10% are supported. If a color "
 "with saturation > 10% is provided, the saturation will be lowered to 10%."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:444
+#: classes/class-qliro-one-fields.php:451
 msgid "Primary color"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:446
+#: classes/class-qliro-one-fields.php:453
 msgid ""
 "Define the hex color for the selected options throughout the checkout. The "
 "spinner for loading in the checkout will have the same color."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:451
+#: classes/class-qliro-one-fields.php:458
 msgid "Call to action color"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:453
+#: classes/class-qliro-one-fields.php:460
 msgid "Define the hex color for the CTA buttons throughout the checkout."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:458
+#: classes/class-qliro-one-fields.php:465
 msgid "Call to action hover color"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:460
+#: classes/class-qliro-one-fields.php:467
 msgid ""
 "Define the hex color for the CTA buttons hoovered throughout the checkout. "
 "If not provided, the hover color will be a blend between the call to action "
 "color and the background color."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:465
+#: classes/class-qliro-one-fields.php:472
 msgid "Corner radius"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:467
+#: classes/class-qliro-one-fields.php:474
 msgid ""
 "A pixel value to be used on corners throughout Qliro Checkout, eg for the "
 "outline of payment or shipping methods. Changes will also apply on all "
 "fields to be filled in by customer, e.g. fields when customer authenticate."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:473
+#: classes/class-qliro-one-fields.php:480
 msgid "Button corner radius"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:475
+#: classes/class-qliro-one-fields.php:482
 msgid ""
 "A pixel value to be used on corners of CTA buttons throughout Qliro "
 "Checkout."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:486
+#: classes/class-qliro-one-fields.php:493
 msgid "Widgets"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:488
+#: classes/class-qliro-one-fields.php:495
 msgid "Setup Qliro payment widgets and banner widgets on your website."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:491
+#: classes/class-qliro-one-fields.php:498
 msgid "Banner widget"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:494
+#: classes/class-qliro-one-fields.php:501
 msgid ""
 "Promote Qliro payment methods and campaigns, without having to manually "
 "update banners continuously. You can also display it with the shortcode "
@@ -735,123 +810,123 @@ msgid ""
 "display-widget-via-shortcode/\">here</a>."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:502
+#: classes/class-qliro-one-fields.php:509
 msgid "Banner widget payment method"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:503
+#: classes/class-qliro-one-fields.php:510
 msgid "Choose the payment method to be presented in the banner widget."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:505
+#: classes/class-qliro-one-fields.php:512
 msgid "Campaign"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:506
+#: classes/class-qliro-one-fields.php:513
 msgid "Invoice"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:507
+#: classes/class-qliro-one-fields.php:514
 msgid "Part payment"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:512
+#: classes/class-qliro-one-fields.php:519
 msgid "Banner widget placement on product pages"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:514
+#: classes/class-qliro-one-fields.php:521
 msgid "Choose where on the product page that you want to display the banner widget."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:518
-#: classes/class-qliro-one-fields.php:573
+#: classes/class-qliro-one-fields.php:525
+#: classes/class-qliro-one-fields.php:580
 msgid "Above Title"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:519
-#: classes/class-qliro-one-fields.php:574
+#: classes/class-qliro-one-fields.php:526
+#: classes/class-qliro-one-fields.php:581
 msgid "Between Title and Price"
-msgstr ""
-
-#: classes/class-qliro-one-fields.php:520
-#: classes/class-qliro-one-fields.php:575
-msgid "Between Price and Excerpt"
-msgstr ""
-
-#: classes/class-qliro-one-fields.php:521
-#: classes/class-qliro-one-fields.php:576
-msgid "Between Excerpt and Add to cart button"
-msgstr ""
-
-#: classes/class-qliro-one-fields.php:522
-#: classes/class-qliro-one-fields.php:577
-msgid "Between Add to cart button and Product meta"
-msgstr ""
-
-#: classes/class-qliro-one-fields.php:523
-#: classes/class-qliro-one-fields.php:578
-msgid "Between Product meta and Product sharing buttons"
-msgstr ""
-
-#: classes/class-qliro-one-fields.php:524
-#: classes/class-qliro-one-fields.php:579
-msgid "After Product sharing-buttons"
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:527
 #: classes/class-qliro-one-fields.php:582
-msgid "Select where to display the widget in your product pages."
+msgid "Between Price and Excerpt"
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:528
+#: classes/class-qliro-one-fields.php:583
+msgid "Between Excerpt and Add to cart button"
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:529
+#: classes/class-qliro-one-fields.php:584
+msgid "Between Add to cart button and Product meta"
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:530
-msgid "Banner widget placement on cart page"
+#: classes/class-qliro-one-fields.php:585
+msgid "Between Product meta and Product sharing buttons"
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:531
-msgid "Choose where on the cart page that you want to display the banner widget."
+#: classes/class-qliro-one-fields.php:586
+msgid "After Product sharing-buttons"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:536
-msgid "Above cross-sell"
+#: classes/class-qliro-one-fields.php:534
+#: classes/class-qliro-one-fields.php:589
+msgid "Select where to display the widget in your product pages."
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:537
-msgid "Above cart totals"
+msgid "Banner widget placement on cart page"
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:538
-msgid "Between cart totals and proceed to checkout button"
-msgstr ""
-
-#: classes/class-qliro-one-fields.php:539
-msgid "After proceed to checkout button"
-msgstr ""
-
-#: classes/class-qliro-one-fields.php:540
-msgid "Bottom of the page"
+msgid "Choose where on the cart page that you want to display the banner widget."
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:543
-msgid "Select where to display the widget on the cart page."
+msgid "Above cross-sell"
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:544
+msgid "Above cart totals"
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:545
+msgid "Between cart totals and proceed to checkout button"
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:546
+msgid "After proceed to checkout button"
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:547
-msgid "Banner widget styled shadow"
-msgstr ""
-
-#: classes/class-qliro-one-fields.php:548
-msgid "Whether or not the banner should be rendered with a Qliro style shadow."
+msgid "Bottom of the page"
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:550
-msgid "Display with a Qliro style shadow"
+msgid "Select where to display the widget on the cart page."
 msgstr ""
 
 #: classes/class-qliro-one-fields.php:554
+msgid "Banner widget styled shadow"
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:555
+msgid "Whether or not the banner should be rendered with a Qliro style shadow."
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:557
+msgid "Display with a Qliro style shadow"
+msgstr ""
+
+#: classes/class-qliro-one-fields.php:561
 msgid "Product widget"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:559
+#: classes/class-qliro-one-fields.php:566
 #. translators: %s: Link to the documentation for displaying the widget via
 #. shortcode.
 msgid ""
@@ -860,25 +935,25 @@ msgid ""
 "[qliro_one_payment_widget], read more about it %s."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:567
+#: classes/class-qliro-one-fields.php:574
 msgid "Payment widget placement on product pages"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:569
+#: classes/class-qliro-one-fields.php:576
 msgid ""
 " Choose where on the product page that you want to display the product "
 "widget."
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:586
+#: classes/class-qliro-one-fields.php:593
 msgid "Payment widget condensed copy"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:587
+#: classes/class-qliro-one-fields.php:594
 msgid "Display with a condensed and shorter copy"
 msgstr ""
 
-#: classes/class-qliro-one-fields.php:589
+#: classes/class-qliro-one-fields.php:596
 msgid "If enabled, the product widget will be rendered with shorter copy."
 msgstr ""
 
@@ -893,23 +968,27 @@ msgid ""
 "a first-class shopping experience."
 msgstr ""
 
-#: classes/class-qliro-one-gateway.php:151
+#: classes/class-qliro-one-gateway.php:134
+msgid "The subscription to change the payment method for could not be found."
+msgstr ""
+
+#: classes/class-qliro-one-gateway.php:167
 msgid ""
 "Could not retrieve the Qliro payment link. Please contact the store "
 "administrator."
 msgstr ""
 
-#: classes/class-qliro-one-gateway.php:170
+#: classes/class-qliro-one-gateway.php:186
 msgid "The order could not be processed. Please reload the page and try again."
 msgstr ""
 
-#: classes/class-qliro-one-gateway.php:280
+#: classes/class-qliro-one-gateway.php:296
 msgid ""
 "Qliro order was upsold, but the customer was redirected to a new payment "
 "page."
 msgstr ""
 
-#: classes/class-qliro-one-gateway.php:285
+#: classes/class-qliro-one-gateway.php:301
 msgid "Qliro order was upsold with transaction id"
 msgstr ""
 
@@ -938,7 +1017,7 @@ msgid "Total amount"
 msgstr ""
 
 #: classes/class-qliro-one-metabox.php:88
-#: classes/class-qliro-one-metabox.php:175
+#: classes/class-qliro-one-metabox.php:201
 msgid "Order management"
 msgstr ""
 
@@ -946,132 +1025,167 @@ msgstr ""
 msgid "Disabled"
 msgstr ""
 
-#: classes/class-qliro-one-metabox.php:94
+#: classes/class-qliro-one-metabox.php:99
+#. translators: 1: completed actions count, 2: failed actions count, 3: pending
+#. actions count.
+msgid "%1$s completed, %2$s failed, %3$s pending"
+msgstr ""
+
+#: classes/class-qliro-one-metabox.php:107
+msgid "Scheduled actions"
+msgstr ""
+
+#: classes/class-qliro-one-metabox.php:116
 msgid "Advanced"
 msgstr ""
 
-#: classes/class-qliro-one-metabox.php:135
+#: classes/class-qliro-one-metabox.php:138
+msgid "Failed to toggle order management. Please try again."
+msgstr ""
+
+#: classes/class-qliro-one-metabox.php:161
 msgid "Could not verify the security token. Please try again."
 msgstr ""
 
-#: classes/class-qliro-one-metabox.php:138
+#: classes/class-qliro-one-metabox.php:164
 msgid "You do not have permission to add a discount to this order."
 msgstr ""
 
-#: classes/class-qliro-one-metabox.php:141
+#: classes/class-qliro-one-metabox.php:167
 msgid "The order is not a Qliro order and a discount cannot be added."
 msgstr ""
 
-#: classes/class-qliro-one-metabox.php:144
+#: classes/class-qliro-one-metabox.php:170
 msgid "The order key is invalid. Please try again."
 msgstr ""
 
-#: classes/class-qliro-one-metabox.php:147
+#: classes/class-qliro-one-metabox.php:173
 msgid "Missing parameters to add the discount. Please try again."
 msgstr ""
 
-#: classes/class-qliro-one-metabox.php:176
+#: classes/class-qliro-one-metabox.php:202
 msgid ""
 "Disable this to turn off the automatic synchronization with the Qliro "
 "Merchant Portal. When disabled, any changes in either system have to be "
 "done manually."
 msgstr ""
 
-#: classes/class-qliro-one-metabox.php:249
+#: classes/class-qliro-one-metabox.php:275
 msgid "Qliro payment method"
 msgstr ""
 
-#: classes/class-qliro-one-metabox.php:293
-msgid "Sync order with Qliro"
+#: classes/class-qliro-one-metabox.php:319
+msgid "Sync order to Qliro"
 msgstr ""
 
-#: classes/class-qliro-one-metabox.php:330
+#: classes/class-qliro-one-metabox.php:356
 msgid "Shipping reference"
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:104
-#: classes/requests/class-qliro-one-request.php:195
+#: classes/class-qliro-one-order-management.php:106
+#: classes/requests/class-qliro-one-request.php:214
 msgid "The order has already been captured."
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:108
+#: classes/class-qliro-one-order-management.php:110
 #. translators: %s is the error message from Qliro.
 msgid "The order failed to be captured with Qliro: %s."
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:133
+#: classes/class-qliro-one-order-management.php:136
 #. translators: %s is transaction ID.
 msgid ""
 "The order has been requested to be captured with Qliro and is in process. "
 "Payment transaction id: %s "
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:170
+#: classes/class-qliro-one-order-management.php:173
 #. translators: %s is the error message from Qliro.
 msgid "The order failed to be cancelled with Qliro: %s."
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:177
+#: classes/class-qliro-one-order-management.php:180
 msgid ""
 "The order has been requested to be cancelled with Qliro and is in process. "
 "Payment transaction id: "
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:211
-#: classes/class-qliro-one-order-management.php:231
+#: classes/class-qliro-one-order-management.php:214
+#: classes/class-qliro-one-order-management.php:234
 #. translators: %s is the error message from Qliro.
 msgid "Failed to refund the order with Qliro: %s"
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:211
+#: classes/class-qliro-one-order-management.php:214
 msgid "No captured data found for the order items."
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:231
+#: classes/class-qliro-one-order-management.php:234
 msgid "Multiple capture IDs found for the order items."
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:232
+#: classes/class-qliro-one-order-management.php:235
 msgid ""
 "Failed to refund the order with Qliro. Multiple capture IDs can not be used "
 "in one refund request."
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:262
+#: classes/class-qliro-one-order-management.php:265
 msgid ""
 "The order management with Qliro is disabled for this order, either enable "
 "it and try again or use the manual refund option."
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:383
+#: classes/class-qliro-one-order-management.php:386
 #. translators: %s is the error message from Qliro (if any).
 msgid "Failed to refund the order with Qliro%s"
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:392
-#. translators: refund amount, refund id.
+#: classes/class-qliro-one-order-management.php:412
+#. translators: 1: the total refund amount, 2: the return fee amount, 3: the
+#. amount paid back to the customer.
+msgid ""
+"Processing a refund of %1$s with Qliro. Return fee %2$s deducted, %3$s paid "
+"back to the customer."
+msgstr ""
+
+#: classes/class-qliro-one-order-management.php:419
+#. translators: %1$s: the refund amount.
 msgid "Processing a refund of %1$s with Qliro"
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:403
-#. translators: return frees amount.
-msgid " (including return fees of %1$s)"
-msgstr ""
-
-#: classes/class-qliro-one-order-management.php:477
+#: classes/class-qliro-one-order-management.php:491
 msgid "Qliro return fee"
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:533
-msgid "Qliro return fee: "
+#: classes/class-qliro-one-order-management.php:544
+msgid "Refund value: "
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:628
+#: classes/class-qliro-one-order-management.php:546
+msgid "Return fee: "
+msgstr ""
+
+#: classes/class-qliro-one-order-management.php:548
+msgid "Refunded to customer: "
+msgstr ""
+
+#: classes/class-qliro-one-order-management.php:573
+msgid "Return fee"
+msgstr ""
+
+#: classes/class-qliro-one-order-management.php:612
+#. translators: 1: the return fee amount, 2: the amount paid back to the
+#. customer.
+msgid "Return fee %1$s deducted, %2$s paid back to you."
+msgstr ""
+
+#: classes/class-qliro-one-order-management.php:776
 #. translators: %s: error message
 msgid "Failed to sync order with Qliro. Error: %s"
 msgstr ""
 
-#: classes/class-qliro-one-order-management.php:642
+#: classes/class-qliro-one-order-management.php:790
 #. translators: %s: new transaction id from Qliro.
 msgid "Order synced with Qliro. Transaction ID: %s"
 msgstr ""
@@ -1092,12 +1206,8 @@ msgstr ""
 msgid "Yes"
 msgstr ""
 
-#: classes/class-qliro-one-product-tab.php:30
+#: classes/class-qliro-one-product-tab.php:45
 msgid "Qliro"
-msgstr ""
-
-#: classes/class-qliro-one-product-tab.php:63
-msgid "Require ID verification"
 msgstr ""
 
 #: classes/class-qliro-one-shipping-method-instance.php:45
@@ -1201,8 +1311,7 @@ msgid "Economy"
 msgstr ""
 
 #: classes/class-qliro-one-shipping-method-instance.php:112
-#: dependencies/krokedil/settings-page/src/Addons.php:209
-#: vendor/dependencies/krokedil/settings-page/src/Addons.php:209
+#: vendor/dependencies/krokedil/settings-page/src/Addons.php:228
 #. translators: %s is the plugin name.
 msgid "Free"
 msgstr ""
@@ -1319,21 +1428,83 @@ msgstr ""
 msgid "No shipping data found."
 msgstr ""
 
-#: classes/class-qliro-one-subscriptions.php:100
-#: classes/class-qliro-one-subscriptions.php:163
-#. translators: %s: Order ID
-msgid "Qliro recurring payment for order %s was successful."
+#: classes/class-qliro-one-subscriptions.php:188
+#: classes/class-qliro-one-subscriptions.php:246
+msgid ""
+"Renewal payment has been requested from Qliro and is awaiting "
+"preauthorization."
 msgstr ""
 
-#: classes/class-qliro-one-subscriptions.php:130
+#: classes/class-qliro-one-subscriptions.php:214
 msgid ""
 "The previously associated payment token for this subscription is no longer "
 "valid or available."
 msgstr ""
 
-#: classes/class-qliro-one-subscriptions.php:144
+#: classes/class-qliro-one-subscriptions.php:227
 #. translators: %s: Error message from the Qliro API.
 msgid "The recurring payment failed due to an error communicating with Qliro: %s"
+msgstr ""
+
+#: classes/class-qliro-one-subscriptions.php:272
+#: includes/qliro-one-functions.php:216
+#. translators: %s - Response error message.
+msgid ""
+"There was a problem updating merchant reference in Qliro's system. Error "
+"message: %s"
+msgstr ""
+
+#: classes/class-qliro-one-subscriptions.php:283
+#. translators: %s: Qliro order ID
+msgid ""
+"Preauthorization for subscription renewal order was completed via Qliro. "
+"Qliro Order ID: %s"
+msgstr ""
+
+#: classes/class-qliro-one-subscriptions.php:293
+#. translators: %s: Qliro order ID
+msgid "Preauthorization for this order was completed via Qliro. Qliro Order ID: %s"
+msgstr ""
+
+#: classes/class-qliro-one-subscriptions.php:409
+#. translators: %s: Error message from the Qliro API.
+msgid "Could not load the card form. Reason: %s"
+msgstr ""
+
+#: classes/class-qliro-one-subscriptions.php:458
+msgid "Qliro did not return a card form."
+msgstr ""
+
+#: classes/class-qliro-one-subscriptions.php:586
+msgid ""
+"Your new payment card has been saved, and will be used for upcoming "
+"renewals."
+msgstr ""
+
+#: classes/class-qliro-one-subscriptions.php:593
+#: classes/class-qliro-one-subscriptions.php:616
+msgid ""
+"Your new payment card is being registered. It will be used for upcoming "
+"renewals as soon as Qliro has confirmed it."
+msgstr ""
+
+#: classes/class-qliro-one-subscriptions.php:607
+#. translators: %1$s: Opening anchor tag to the add card page, %2$s: Closing
+#. anchor tag.
+msgid ""
+"Your new payment card was not registered, so your subscription still uses "
+"the previous one. %1$sTry adding the card again%2$s."
+msgstr ""
+
+#: classes/class-qliro-one-subscriptions.php:652
+msgid "Qliro did not include a card id."
+msgstr ""
+
+#: classes/class-qliro-one-subscriptions.php:690
+#. translators: 1: Card brand, 2: Last four digits of the card.
+msgid ""
+"The payment card for this subscription was changed by the customer to %1$s "
+"ending in %2$s."
 msgstr ""
 
 #: classes/class-qliro-order-discount.php:163
@@ -1371,186 +1542,31 @@ msgstr ""
 msgid "Discount [%s] already added to order."
 msgstr ""
 
-#: classes/class-qliro-order-utility.php:91
+#: classes/class-qliro-order-utility.php:117
 msgid "Not found"
 msgstr ""
 
-#: classes/class-qliro-order-utility.php:102
+#: classes/class-qliro-order-utility.php:128
 msgid "Order status was not found."
 msgstr ""
 
-#: classes/requests/class-qliro-one-request.php:188
+#: classes/requests/class-qliro-one-request.php:200
 msgid ""
 "Qliro is not configured for the selected country and currency. Please "
 "select a different country."
 msgstr ""
 
-#: classes/requests/class-qliro-one-request.php:191
+#: classes/requests/class-qliro-one-request.php:203
 msgid ""
 "Qliro is not configured for the selected country and currency. Please "
 "select a different payment method or country."
 msgstr ""
 
-#: dependencies/kernl/kernl-update-checker/Puc/v4p13/Plugin/Ui.php:56
-msgid "View details"
-msgstr ""
-
-#: dependencies/kernl/kernl-update-checker/Puc/v4p13/Plugin/Ui.php:71
-msgid "More information about %s"
-msgstr ""
-
-#: dependencies/kernl/kernl-update-checker/Puc/v4p13/Plugin/Ui.php:107
-msgid "Check for updates"
-msgstr ""
-
-#: dependencies/kernl/kernl-update-checker/Puc/v4p13/Plugin/Ui.php:183
-msgid "Unknown update checker status \"%s\""
-msgstr ""
-
-#: dependencies/kernl/kernl-update-checker/Puc/v4p13/Vcs/PluginUpdateChecker.php:84
-msgid "There is no changelog available."
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Addons.php:42
-#: dependencies/krokedil/settings-page/src/Navigation.php:57
-#: vendor/dependencies/krokedil/settings-page/src/Addons.php:42
-#: vendor/dependencies/krokedil/settings-page/src/Navigation.php:57
-msgid "Addons"
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Addons.php:241
-#: vendor/dependencies/krokedil/settings-page/src/Addons.php:241
-msgid "Active"
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Addons.php:245
-#: vendor/dependencies/krokedil/settings-page/src/Addons.php:245
-msgid "Activate"
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Addons.php:251
-#: vendor/dependencies/krokedil/settings-page/src/Addons.php:251
-msgid "Install Now"
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Navigation.php:52
-#: vendor/dependencies/krokedil/settings-page/src/Navigation.php:52
-msgid "General"
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Navigation.php:54
-#: dependencies/krokedil/settings-page/src/Support.php:30
-#: qliro-for-woocommerce.php:221
-#: vendor/dependencies/krokedil/settings-page/src/Navigation.php:54
-#: vendor/dependencies/krokedil/settings-page/src/Support.php:30
-msgid "Support"
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Support.php:100
-#: vendor/dependencies/krokedil/settings-page/src/Support.php:100
-msgid "If you still need help, please open a support ticket with Krokedil."
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Support.php:103
-#: vendor/dependencies/krokedil/settings-page/src/Support.php:103
-msgid "Open support ticket with Krokedil"
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Traits/Layout.php:76
-#: vendor/dependencies/krokedil/settings-page/src/Traits/Layout.php:76
-msgid "Return to payments"
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Traits/Sidebar.php:90
-#: vendor/dependencies/krokedil/settings-page/src/Traits/Sidebar.php:90
-msgid "Plugin resources"
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Traits/Sidebar.php:114
-#: vendor/dependencies/krokedil/settings-page/src/Traits/Sidebar.php:114
-msgid "Additional resources"
-msgstr ""
-
-#: dependencies/krokedil/settings-page/src/Traits/Subsection.php:34
-#: vendor/dependencies/krokedil/settings-page/src/Traits/Subsection.php:34
-msgid "Sections"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:45
-#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:45
-msgid "Shipping Information"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:171
-#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:171
-msgid "Selected pickup point"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:179
-#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:179
-msgid "Edit"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:242
-#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:242
-msgid "Change"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:264
-#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:264
-msgid "Invalid order id"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:269
-#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:269
-msgid "Invalid shipping line id"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:274
-#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:274
-msgid "No pickup points found"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:285
-#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:285
-msgid "Invalid pickup point id"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:291
-#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:291
-msgid "Could not save shipping line"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:298
-#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:298
-msgid "Pickup point updated"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/Calculations.php:26
-#: vendor/dependencies/krokedil/shipping/src/Calculations.php:26
-msgid "Shipping tax"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/PickupPoint/PickupPoint.php:302
-#: vendor/dependencies/krokedil/shipping/src/PickupPoint/PickupPoint.php:302
-msgid "Address"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/PickupPoint/PickupPoint.php:328
-#: vendor/dependencies/krokedil/shipping/src/PickupPoint/PickupPoint.php:328
-msgid "Open hours"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/PickupPoint/PickupPoint.php:369
-#: vendor/dependencies/krokedil/shipping/src/PickupPoint/PickupPoint.php:369
-msgid "Show on map"
-msgstr ""
-
-#: dependencies/krokedil/shipping/src/SessionHandler.php:229
-#: vendor/dependencies/krokedil/shipping/src/SessionHandler.php:229
+#: classes/requests/class-qliro-one-request.php:209
+#. translators: %s: Qliro API error code.
 msgid ""
-"The shipping methods have been changed during the checkout process. Please "
-"verify your selected shipping method and try again."
+"Qliro is unfortunately not available for this order. Please choose another "
+"payment method, or contact us if the problem continues. Error code %s"
 msgstr ""
 
 #: includes/admin/views/html-order-add-discount.php:14
@@ -1615,31 +1631,34 @@ msgstr ""
 msgid "Create partial capture"
 msgstr ""
 
-#: includes/qliro-one-functions.php:141
+#: includes/qliro-one-functions.php:143
 msgid "Select another payment method"
 msgstr ""
 
-#: includes/qliro-one-functions.php:163
+#: includes/qliro-one-functions.php:165
 #. translators: %s - WooCommerce order number.
 msgid ""
 "Aborting qliro_confirm_order function. WooCommerce order %s already "
 "confirmed."
 msgstr ""
 
-#: includes/qliro-one-functions.php:198
-#. translators: %s - Response error message.
-msgid ""
-"There was a problem updating merchant reference in Qliro's system. Error "
-"message: %s"
-msgstr ""
-
-#: includes/qliro-one-functions.php:206
+#: includes/qliro-one-functions.php:224
 msgid "Qliro order successfully placed. (Qliro Payment transaction id: "
 msgstr ""
 
-#: includes/qliro-one-functions.php:211
+#: includes/qliro-one-functions.php:229
 #. translators: %s - the Qliro order ID.
 msgid "Payment via Qliro, Qliro order id: %s"
+msgstr ""
+
+#: includes/qliro-one-functions.php:705
+#. translators: 1: the product SKU, 2: comma separated list of the characters
+#. Qliro does not accept.
+msgid ""
+"The SKU %1$s contains characters that Qliro doesn't accept (%2$s). "
+"Customers will not be able to complete Qliro checkout with this product in "
+"their cart. Remove the highlighted characters — Qliro allows letters, "
+"numbers, spaces and ( . ) ' - _ &amp; , / – + : |."
 msgstr ""
 
 #: qliro-for-woocommerce.php:177 qliro-for-woocommerce.php:187
@@ -1650,14 +1669,20 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: qliro-for-woocommerce.php:396 qliro-for-woocommerce.php:406
+#: qliro-for-woocommerce.php:221
+#: vendor/dependencies/krokedil/settings-page/src/Navigation.php:54
+#: vendor/dependencies/krokedil/settings-page/src/Support.php:36
+msgid "Support"
+msgstr ""
+
+#: qliro-for-woocommerce.php:404 qliro-for-woocommerce.php:414
 msgid ""
 "Your installation of Qliro for WooCommerce is not complete. If you "
 "installed this plugin directly from Github please refer to the "
 "README.DEV.md file in the plugin."
 msgstr ""
 
-#: qliro-for-woocommerce.php:505
+#: qliro-for-woocommerce.php:513
 msgid ""
 "Qliro for WooCommerce is currently running in test mode. Remember to "
 "disable test mode and enter your live credentials before going live."
@@ -1665,6 +1690,127 @@ msgstr ""
 
 #: templates/qliro-one-checkout.php:15
 msgid "You must be logged in to checkout."
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Addons.php:48
+#: vendor/dependencies/krokedil/settings-page/src/Navigation.php:57
+msgid "Addons"
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Addons.php:260
+msgid "Active"
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Addons.php:264
+msgid "Activate"
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Addons.php:270
+msgid "Install Now"
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Navigation.php:52
+msgid "General"
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/SettingsPage.php:158
+#: vendor/dependencies/krokedil/settings-page/src/WcSettingsPage.php:152
+msgid "An error occurred while rendering this settings page."
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/SettingsPage.php:170
+#: vendor/dependencies/krokedil/settings-page/src/WcSettingsPage.php:170
+msgid "Additionally, an error occurred while rendering the fallback content."
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Shipping.php:33
+msgid "Return to shipping"
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Support.php:109
+msgid "If you still need help, please open a support ticket with Krokedil."
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Support.php:112
+msgid "Open support ticket with Krokedil"
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Traits/Layout.php:111
+msgid "Return to payments"
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Traits/Sidebar.php:90
+msgid "Plugin resources"
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Traits/Sidebar.php:114
+msgid "Additional resources"
+msgstr ""
+
+#: vendor/dependencies/krokedil/settings-page/src/Traits/Subsection.php:34
+msgid "Sections"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:45
+msgid "Shipping Information"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:171
+msgid "Selected pickup point"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:179
+msgid "Edit"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:242
+msgid "Change"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:264
+msgid "Invalid order id"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:269
+msgid "Invalid shipping line id"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:274
+msgid "No pickup points found"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:285
+msgid "Invalid pickup point id"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:291
+msgid "Could not save shipping line"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Admin/EditOrderPage.php:298
+msgid "Pickup point updated"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/Calculations.php:26
+msgid "Shipping tax"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/PickupPoint/PickupPoint.php:302
+msgid "Address"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/PickupPoint/PickupPoint.php:328
+msgid "Open hours"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/PickupPoint/PickupPoint.php:369
+msgid "Show on map"
+msgstr ""
+
+#: vendor/dependencies/krokedil/shipping/src/SessionHandler.php:229
+msgid ""
+"The shipping methods have been changed during the checkout process. Please "
+"verify your selected shipping method and try again."
 msgstr ""
 
 #. Plugin URI of the plugin/theme
@@ -1681,19 +1827,4 @@ msgstr ""
 
 #. Author URI of the plugin/theme
 msgid "https://krokedil.com/"
-msgstr ""
-
-#: dependencies/kernl/kernl-update-checker/Puc/v4p13/Plugin/Ui.php:172
-msgctxt "the plugin title"
-msgid "The %s plugin is up to date."
-msgstr ""
-
-#: dependencies/kernl/kernl-update-checker/Puc/v4p13/Plugin/Ui.php:175
-msgctxt "the plugin title"
-msgid "A new version of the %s plugin is available."
-msgstr ""
-
-#: dependencies/kernl/kernl-update-checker/Puc/v4p13/Plugin/Ui.php:178
-msgctxt "the plugin title"
-msgid "Could not determine if updates are available for %s."
 msgstr ""

@@ -1,6 +1,30 @@
 jQuery(function ($) {
 	const qoc = {
 		/**
+		 * Show an admin notice.
+		 *
+		 * @param {string} message The message to display.
+		 * @param {'error'|'success'|'warning'|'info'} type The notice type.
+		 */
+		showNotice: function (message, type) {
+			type = type || 'error';
+			$('.qliro-admin-notice').remove();
+			const $notice = $(
+				'<div class="notice notice-' + type + ' is-dismissible qliro-admin-notice">' +
+				'<p>' + $('<span>').text(message).html() + '</p>' +
+				'<button type="button" class="notice-dismiss"><span class="screen-reader-text">' + (qoc_admin_params.i18n.dismissNotice || 'Dismiss') + '</span></button>' +
+				'</div>'
+			);
+			$('.wp-header-end').after($notice);
+			$notice.on('click', '.notice-dismiss', function () {
+				$notice.remove();
+			});
+			$('html, body').animate({
+				scrollTop: $('.qliro-admin-notice').offset().top - 100
+			}, 500);
+		},
+
+		/**
 		 * Create a capture.
 		 */
 		create_capture: function () {
@@ -21,10 +45,10 @@ jQuery(function ($) {
 			// Combine all items to deliver.
 			let items_to_deliver = $.extend({}, line_items, shipping_items, fee_items);
 
-			// If the items to deliver is empty, unblock the UI and return, but display an alert box.
+			// If the items to deliver is empty, unblock the UI and show a notice.
 			if ($.isEmptyObject(items_to_deliver)) {
 				qoc.unblock();
-				window.alert(qoc_admin_params.make_capture_no_items);
+				qoc.showNotice(qoc_admin_params.make_capture_no_items, 'error');
 				return;
 			}
 
@@ -41,11 +65,15 @@ jQuery(function ($) {
 				dataType: 'json',
 				complete: function (response) {
 					console.log(response);
-					if (true === response.responseJSON.success) {
+					const response_json = response.responseJSON || {};
+
+					if (true === response_json.success) {
 						// Redirect to same page for show the refunded status
 						window.location.reload();
 					} else {
-						window.alert(response.responseJSON.data);
+						const data = response_json.data || qoc_admin_params.i18n.makeCaptureFailed || 'An error occurred while making the capture. Please try again.';
+						qoc.unblock();
+						qoc.showNotice(data, 'error');
 					}
 				}
 			});
@@ -248,6 +276,10 @@ jQuery(function ($) {
 				return;
 			}
 
+			// Clear any entered return fee so the refund button text does not keep a stale suffix.
+			$qliroReturnFee.find('input.refund_line_total.wc_input_price, input.refund_line_tax.wc_input_price').val('');
+			qoc.update_qliro_refund_amount();
+
 			$qliroReturnFee.hide();
 		},
 
@@ -268,9 +300,14 @@ jQuery(function ($) {
 				return;
 			}
 
-			// Update the button text with the return fee amount by replacing inner text of the span#qliro_return_fee_total with the refund fee amount.
-			//$qliroReturnFeeTotalSpan.text( qoc_admin_params.return_fee_text + ' ' + accounting.formatMoney(refundFeeAmount, {
-			$qliroReturnFeeTotalSpan.text(' (' + qoc_admin_params.with_return_fee_text + ' ' + qoc.format_number(refundFeeAmount) + ')' );
+			// The return fee is not part of the refund amount, so it is what the customer gets back that is reduced.
+			const paidBackAmount = qoc.unformat_number($('#refund_amount').val()) - refundFeeAmount;
+
+			// Spell out the fee and the amount paid back in the refund button text.
+			$qliroReturnFeeTotalSpan.text(' ' + qoc_admin_params.return_fee_summary_text
+				.replace('%1$s', qoc.format_number(refundFeeAmount))
+				.replace('%2$s', qoc.format_number(paidBackAmount))
+			);
 		},
 
 		format_number: function (number) {
@@ -302,10 +339,7 @@ jQuery(function ($) {
 			const diff = qoc.unformat_number($refundAmount.val()) - (qoc.unformat_number($qliroReturnFeeAmountField.val()) + qoc.unformat_number($qliroReturnFeeTaxAmountField.val()));
 
 			if (diff < 0) {
-				// Show an alert box with the message "Refund amount is less than the return fee amount."
-				window.alert(qoc_admin_params.refund_amount_less_than_return_fee_text);
-
-				// Pause the default action of the button.
+				qoc.showNotice(qoc_admin_params.refund_amount_less_than_return_fee_text, 'error');
 				e.preventDefault();
 				e.stopPropagation();
 				return;
@@ -332,6 +366,7 @@ jQuery(function ($) {
 				.ready(this.modify_refund_button_text)
 				.on('change', '#refund_amount', this.update_qliro_refund_amount)
 				.on('change', '#qliro_return_fee input.refund_line_total.wc_input_price', this.update_qliro_refund_amount)
+				.on('change', '#qliro_return_fee input.refund_line_tax.wc_input_price', this.update_qliro_refund_amount)
 
 			window.addEventListener("hashchange", qoc.showListOfDeliveries);
 		}

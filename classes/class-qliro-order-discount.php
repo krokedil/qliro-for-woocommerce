@@ -119,9 +119,13 @@ class Qliro_Order_Discount {
 			$this->handle_error_redirect( 'not_qliro_order', 'metabox_discount' );
 		}
 
-		$order_key = $order->get_order_key();
 		if ( ! hash_equals( $order->get_order_key(), $order_key ) ) {
 			$this->handle_error_redirect( 'invalid_hash', 'metabox_discount' );
+		}
+
+		// Discounts are not supported on partially captured orders.
+		if ( qliro_is_partially_captured( $order ) ) {
+			$this->handle_error_redirect( 'partially_captured', 'metabox_discount' );
 		}
 
 		try {
@@ -142,12 +146,16 @@ class Qliro_Order_Discount {
 			$discount_amount *= -1; // Fees are positive amounts, so we invert the discount to be negative.
 			$vat_amount      *= -1; // VAT on fees is also negative.
 
+			$is_fully_captured = qliro_is_fully_captured( $order );
+
 			// Add the fee to the order.
-			$fee_id = $this->add_discount_to_order( $discount_id, $discount_rate_id, $vat_rate, $vat_amount, $discount_amount, $order );
+			$fee = $this->add_discount_to_order( $discount_id, $discount_rate_id, $vat_rate, $vat_amount, $discount_amount, $order );
 
 			// Since a "shipped" Qliro order cannot be updated, the AddItemsToInvoice endpoint must be used instead.
-			if ( qliro_is_fully_captured( $order ) ) {
-				$response = QLIRO_WC()->api->add_items_qliro_order( $order_id, array() );
+			if ( $is_fully_captured ) {
+				$capture_id = Qliro_Order_Utility::get_last_capture_transaction_id( $order );
+				$items      = array( Qliro_One_Helper_Order::process_order_item_fee( $fee, $order ) );
+				$response   = QLIRO_WC()->api->add_items_qliro_order( $order_id, $items );
 			} else {
 				// When updating an order, all items from the preauthorization must be included when updating an order that hasn't been "shipped" yet.
 				$items    = array_merge( Qliro_One_Helper_Order::get_order_items( $order_id ) );
@@ -156,7 +164,7 @@ class Qliro_Order_Discount {
 
 			if ( is_wp_error( $response ) ) {
 				// Remove the fee from the order since the update to Qliro failed.
-				$order->remove_item( $fee_id );
+				$order->remove_item( $fee->get_id() );
 				$order->calculate_totals();
 
 				// translators: %1$s: Discount ID, %2$s: Error message.
@@ -166,6 +174,11 @@ class Qliro_Order_Discount {
 			// Get the new payment transaction id from the response, and update the order meta with it.
 			$transaction_id = $response['PaymentTransactions'][0]['PaymentTransactionId'] ?? '';
 			$order->update_meta_data( '_qliro_payment_transaction_id', $transaction_id );
+
+			if ( $is_fully_captured && empty( $order->get_meta( '_qliro_order_captured' ) ) ) {
+				$fee->update_meta_data( '_qliro_captured_data', ( $capture_id ?? $transaction_id ) . ':' . $fee->get_quantity() );
+				$fee->save();
+			}
 
 			// Add order note with the discount id, amount and transaction id to the order.
 			$order->add_order_note(
@@ -194,7 +207,23 @@ class Qliro_Order_Discount {
 	 */
 	public static function output_order_discount_button( $order ) {
 		$classes = 'krokedil_wc__metabox_button krokedil_wc__metabox_action button button-secondary';
-		echo wp_kses_post( "<a id='qliro_add_order_discount' class='{$classes}'>Add Qliro discount</a>" );
+
+		// Discounts are not supported on partially captured orders, so the button is disabled and the modal is never loaded.
+		if ( qliro_is_partially_captured( $order ) ) {
+			printf(
+				'<a id="qliro_add_order_discount" class="%1$s disabled" aria-disabled="true" title="%2$s">%3$s</a>',
+				esc_attr( $classes ),
+				esc_attr__( 'Discounts cannot be added to partially captured orders. Capture the full order first, then add the discount.', 'qliro-for-woocommerce' ),
+				esc_html__( 'Add Qliro discount', 'qliro-for-woocommerce' )
+			);
+			return;
+		}
+
+		printf(
+			'<a id="qliro_add_order_discount" class="%1$s">%2$s</a>',
+			esc_attr( $classes ),
+			esc_html__( 'Add Qliro discount', 'qliro-for-woocommerce' )
+		);
 
 		$qliro_discount_data = self::get_order_discount_modal_data( $order );
 		// Enqueue the script and style for the discount modal.
@@ -230,7 +259,7 @@ class Qliro_Order_Discount {
 	 * @param float    $discount_amount The discount amount.
 	 * @param WC_Order $order The WooCommerce order.
 	 *
-	 * @return int The fee item id.
+	 * @return WC_Order_Item_Fee The fee item added to the order.
 	 */
 	private function add_discount_to_order( $discount_id, $rate_id, $vat_rate, $vat_amount, $discount_amount, $order ) {
 		$fee = new WC_Order_Item_Fee();
@@ -250,13 +279,13 @@ class Qliro_Order_Discount {
 		);
 		$fee->set_tax_status( ( $vat_rate > 0 ) ? 'taxable' : 'none' );
 		$fee->set_name( $discount_id );
-		$fee_id = $fee->save();
+		$fee->save();
 
 		// NOTE! Do not call WC_Order::add_fee(). That method is deprecated, and results in the fee losing all its data when saved to the order, appearing as a generic fee with missing amount.
 		$order->add_item( $fee );
 		$order->calculate_totals();
 
-		return $fee_id;
+		return $fee;
 	}
 
 	/**
