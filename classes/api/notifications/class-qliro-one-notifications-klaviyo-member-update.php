@@ -40,20 +40,21 @@ class Qliro_One_Notifications_Klaviyo_Member_Update extends Qliro_One_Notificati
 			throw new WP_Exception( 'Order not found in WooCommerce.', 404 );
 		}
 
-		if ( ! isset( $payload['data'] ) ) {
-			throw new WP_Exception( 'Data is missing from the payload.', 401 );
+		// Klaviyo sends the profile wrapped in data, as its own API does.
+		if ( empty( $payload['data']['id'] ) ) {
+			throw new WP_Exception( 'Profile ID is missing from the payload.', 400 );
 		}
 
-		$loyalty = $payload['data'] ?? array();
+		$profile_id = $payload['data']['id'];
 
 		// Store loyalty information as order meta.
-		$order->update_meta_data( '_qliro_loyalty_id', $loyalty['id'] ?? null );
+		$order->update_meta_data( '_qliro_loyalty_id', $profile_id );
 		$order->update_meta_data( '_qliro_loyalty_provider', 'klaviyo' );
 		$order->save_meta_data();
 
 		// Maybe store loyalty information as user meta.
 		if ( $order->get_user_id() ) {
-			update_user_meta( $order->get_user_id(), '_qliro_loyalty_id', $loyalty['id'] ?? null );
+			update_user_meta( $order->get_user_id(), '_qliro_loyalty_id', $profile_id );
 			update_user_meta( $order->get_user_id(), '_qliro_loyalty_provider', 'klaviyo' );
 		}
 	}
