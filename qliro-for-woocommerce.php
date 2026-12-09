@@ -5,14 +5,14 @@
  * Description: Qliro Checkout payment gateway for WooCommerce.
  * Author: Krokedil
  * Author URI: https://krokedil.com/
- * Version: 2.5.2
+ * Version: 2.6.0
  * Text Domain: qliro-for-woocommerce
  * Domain Path: /languages
  * License: GPLv3 or later
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
  *
  * WC requires at least: 5.0.0
- * WC tested up to: 11.2.1
+ * WC tested up to: 11.3.1
  * Requires Plugins: woocommerce
  *
  * Copyright (c) 2021-2026 Krokedil
@@ -44,7 +44,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Required minimums and constants
  */
-define( 'QLIRO_WC_VERSION', '2.5.2' );
+define( 'QLIRO_WC_VERSION', '2.6.0' );
 define( 'QLIRO_WC_MAIN_FILE', __FILE__ );
 define( 'QLIRO_WC_PLUGIN_PATH', untrailingslashit( plugin_dir_path( __FILE__ ) ) );
 define( 'QLIRO_WC_PLUGIN_URL', untrailingslashit( plugin_dir_url( __FILE__ ) ) );
@@ -300,11 +300,13 @@ if ( ! class_exists( 'Qliro_One_For_WooCommerce' ) ) {
 			include_once QLIRO_WC_PLUGIN_PATH . '/classes/requests/helpers/class-qliro-one-helper-order.php';
 			include_once QLIRO_WC_PLUGIN_PATH . '/classes/requests/helpers/class-qliro-one-helper-shipping-methods.php';
 			include_once QLIRO_WC_PLUGIN_PATH . '/classes/requests/helpers/class-qliro-one-helper-order-limitations.php';
+			include_once QLIRO_WC_PLUGIN_PATH . '/classes/requests/helpers/class-qliro-one-helper-loyalty.php';
 			include_once QLIRO_WC_PLUGIN_PATH . '/classes/requests/helpers/class-qliro-one-helper-customer.php';
 			include_once QLIRO_WC_PLUGIN_PATH . '/classes/class-qliro-one-order-management.php';
 			include_once QLIRO_WC_PLUGIN_PATH . '/classes/class-qliro-one-partial-capture-admin-order-page.php';
 			include_once QLIRO_WC_PLUGIN_PATH . '/classes/class-qliro-order-discount.php';
 			include_once QLIRO_WC_PLUGIN_PATH . '/classes/class-qliro-order-utility.php';
+			include_once QLIRO_WC_PLUGIN_PATH . '/classes/class-qliro-one-order-address.php';
 			include_once QLIRO_WC_PLUGIN_PATH . '/includes/qliro-one-functions.php';
 
 			include_once QLIRO_WC_PLUGIN_PATH . '/classes/widgets/class-qliro-one-banner-widget.php';
@@ -349,12 +351,39 @@ if ( ! class_exists( 'Qliro_One_For_WooCommerce' ) ) {
 		 * @return void
 		 */
 		public function migrate_settings() {
+			if ( ! function_exists( 'wc_string_to_bool' ) ) {
+				return;
+			}
+
 			// Get the settings for the gateway.
 			$settings = get_option( 'woocommerce_qliro_one_settings', array() );
+			$migrated = false;
 
 			// If the setting for shipping_in_iframe is 'yes', change it to 'wc_shipping' for the change to a select instead of checkbox.
 			if ( isset( $settings['shipping_in_iframe'] ) && 'yes' === $settings['shipping_in_iframe'] ) {
 				$settings['shipping_in_iframe'] = 'wc_shipping';
+				$migrated                       = true;
+			}
+
+			// Before 1.12.0 each widget had an enable checkbox; now a 'none' placement disables it.
+			$legacy_widget_toggles = array(
+				'banner_widget_enabled'      => 'banner_widget_placement_location',
+				'banner_widget_cart_enabled' => 'banner_widget_cart_placement_location',
+				'payment_widget_enabled'     => 'payment_widget_placement_location',
+			);
+			foreach ( $legacy_widget_toggles as $toggle_key => $placement_key ) {
+				if ( ! isset( $settings[ $toggle_key ] ) ) {
+					continue;
+				}
+
+				if ( ! wc_string_to_bool( $settings[ $toggle_key ] ) ) {
+					$settings[ $placement_key ] = 'none';
+				}
+				unset( $settings[ $toggle_key ] );
+				$migrated = true;
+			}
+
+			if ( $migrated ) {
 				update_option( 'woocommerce_qliro_one_settings', $settings );
 			}
 		}

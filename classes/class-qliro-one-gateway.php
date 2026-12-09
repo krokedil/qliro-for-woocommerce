@@ -140,38 +140,27 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 			);
 		}
 
-		// If we are on the pay for order page, we need to process the redirect flow instead.
+		// The pay for order page always pays on Qliro's payment page. The order can't change there, so an existing payment link is reused.
 		if ( is_wc_endpoint_url( 'order-pay' ) ) {
-			$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
+			return $this->process_redirect_payment( $order, true );
+		}
 
-			if ( empty( $qliro_order_id ) ) {
-				// Create a new order and return the redirect url.
-				$result = QLIRO_WC()->api->create_qliro_one_order( $order_id );
+		// In the redirect flow, WooCommerce resumes the same order when the customer comes back from Qliro and places it again.
+		if ( QLIRO_WC()->checkout()->is_redirect_flow() ) {
+			qliro_one_unset_sessions();
 
-				if ( is_wp_error( $result ) ) {
-					throw new Exception( esc_html( $result->get_error_message() ) );
-				}
+			$chosen_shipping_methods = WC()->session->get( 'chosen_shipping_methods', array() );
+			$shipping_reference      = $chosen_shipping_methods[0] ?? '';
 
-				$payment_link = $result['PaymentLink'] ?? '';
-				$order->update_meta_data( '_qliro_one_order_id', $result['OrderId'] );
-				$order->update_meta_data( '_qliro_one_merchant_reference', $order->get_order_number() );
-				$order->update_meta_data( '_qliro_one_hpp_url', $payment_link );
-				$order->save();
-
-				$redirect_url = $payment_link;
-			} else {
-				$redirect_url = $order->get_meta( '_qliro_one_hpp_url' );
+			$redirect_url = $this->get_existing_redirect_url( $order, $shipping_reference );
+			if ( ! empty( $redirect_url ) ) {
+				return array(
+					'result'   => 'success',
+					'redirect' => $redirect_url,
+				);
 			}
 
-			if ( empty( $redirect_url ) ) {
-				$error = __( 'Could not retrieve the Qliro payment link. Please contact the store administrator.', 'qliro-for-woocommerce' );
-				throw new Exception( esc_html( $error ) );
-			}
-
-			return array(
-				'result'   => 'success',
-				'redirect' => $redirect_url,
-			);
+			return $this->process_redirect_payment( $order, false, $shipping_reference );
 		}
 
 		// Try to get qliro order id from wc session.
@@ -199,6 +188,155 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 		return array(
 			'result' => 'success',
 		);
+	}
+
+	/**
+	 * Get where to send the customer for a Qliro order already created for the WooCommerce order, if it can still be used.
+	 *
+	 * @param WC_Order $order The WooCommerce order.
+	 * @param string   $shipping_reference The shipping method the customer has chosen.
+	 *
+	 * @throws Exception Throws if the earlier Qliro order could not be checked.
+	 * @return string|null The URL to redirect to, or null if a new Qliro order is needed.
+	 */
+	private function get_existing_redirect_url( $order, $shipping_reference ) {
+		$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
+		$payment_link   = $order->get_meta( '_qliro_one_hpp_url' );
+
+		if ( empty( $qliro_order_id ) || empty( $payment_link ) ) {
+			return null;
+		}
+
+		// Called directly rather than through the API class, which would show the error to the customer even though it is recovered from.
+		/**
+		 * The request returns the decoded body, despite its docblock.
+		 *
+		 * @var array|WP_Error $qliro_order
+		 */
+		$qliro_order = ( new Qliro_One_Request_Get_Order( array( 'qliro_order_id' => $qliro_order_id ) ) )->request();
+		if ( is_wp_error( $qliro_order ) ) {
+			// Only an order Qliro no longer has can be replaced. After a timeout or a server error the customer may already have paid it.
+			if ( 404 !== (int) $qliro_order->get_error_code() ) {
+				Qliro_One_Logger::log( "Could not retrieve Qliro order $qliro_order_id for WooCommerce order {$order->get_id()}: {$qliro_order->get_error_message()}. Not creating a new Qliro order." );
+				$error = __( 'We could not check the status of your earlier payment. Please try again in a moment.', 'qliro-for-woocommerce' );
+				throw new Exception( esc_html( $error ) );
+			}
+
+			Qliro_One_Logger::log( "Qliro order $qliro_order_id for WooCommerce order {$order->get_id()} was not found. Creating a new Qliro order." );
+			return null;
+		}
+
+		// The customer has already paid through the earlier link, so let the confirmation page finish the order.
+		if ( qliro_one_is_completed( $qliro_order ) ) {
+			Qliro_One_Logger::log( "Qliro order $qliro_order_id for WooCommerce order {$order->get_id()} is already completed. Redirecting to the confirmation page." );
+			return add_query_arg( 'qliro_one_confirm_page', $order->get_meta( '_qliro_one_order_confirmation_id' ), $order->get_checkout_order_received_url() );
+		}
+
+		$is_open       = 'InProcess' === ( $qliro_order['CustomerCheckoutStatus'] ?? '' );
+		$is_same_cost  = ( $qliro_order['Currency'] ?? '' ) === $order->get_currency()
+			&& ! Qliro_Order_Utility::is_amount_mismatch( $qliro_order['TotalPrice'] ?? 0, $order );
+		$is_same_order = $order->get_meta( '_qliro_one_redirect_fingerprint' ) === $this->get_redirect_fingerprint( $order, $shipping_reference );
+
+		if ( ! $is_open || ! $is_same_cost || ! $is_same_order ) {
+			return null;
+		}
+
+		Qliro_One_Logger::log( "Reusing Qliro order $qliro_order_id for WooCommerce order {$order->get_id()}." );
+		return $payment_link;
+	}
+
+	/**
+	 * Create a Qliro order from the WooCommerce order and redirect the customer to Qliro's payment page.
+	 *
+	 * @param WC_Order $order The WooCommerce order.
+	 * @param bool     $reuse_existing Whether to reuse the payment link of a Qliro order already created for the order.
+	 * @param string   $shipping_reference The shipping method the customer has chosen, if known.
+	 *
+	 * @throws Exception Throws if the payment link could not be retrieved.
+	 * @return array
+	 */
+	private function process_redirect_payment( $order, $reuse_existing, $shipping_reference = '' ) {
+		$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
+
+		if ( $reuse_existing && ! empty( $qliro_order_id ) ) {
+			$redirect_url = $order->get_meta( '_qliro_one_hpp_url' );
+		} else {
+			// Saved before the create request, since the shipping order line reads it.
+			if ( ! empty( $shipping_reference ) ) {
+				$order->update_meta_data( '_qliro_one_shipping_reference', $shipping_reference );
+				$order->save();
+			}
+
+			$result = QLIRO_WC()->api->create_qliro_one_order( $order->get_id() );
+
+			if ( is_wp_error( $result ) ) {
+				// The API layer usually shows the error to the customer already, and throwing would show it a second time.
+				if ( wc_has_notice( $result->get_error_message(), 'error' ) ) {
+					return array( 'result' => 'failure' );
+				}
+
+				throw new Exception( esc_html( $result->get_error_message() ) );
+			}
+
+			$redirect_url = $result['PaymentLink'] ?? '';
+
+			// Without a payment link the customer cannot pay the Qliro order, so it is not kept, and a retry creates a new one.
+			if ( ! empty( $redirect_url ) ) {
+				$order->update_meta_data( '_qliro_one_order_id', $result['OrderId'] );
+				$order->update_meta_data( '_qliro_one_merchant_reference', $order->get_order_number() );
+				$order->update_meta_data( '_qliro_one_hpp_url', $redirect_url );
+				$order->update_meta_data( '_qliro_one_redirect_fingerprint', $this->get_redirect_fingerprint( $order, $shipping_reference ) );
+				$order->save();
+			}
+		}
+
+		if ( empty( $redirect_url ) ) {
+			$error = __( 'Could not retrieve the Qliro payment link. Please contact the store administrator.', 'qliro-for-woocommerce' );
+			throw new Exception( esc_html( $error ) );
+		}
+
+		return array(
+			'result'   => 'success',
+			'redirect' => $redirect_url,
+		);
+	}
+
+	/**
+	 * Get a fingerprint of the order data a Qliro order is created from, to tell whether the order has changed since.
+	 *
+	 * @param WC_Order $order The WooCommerce order.
+	 * @param string   $shipping_reference The shipping method the customer has chosen.
+	 * @return string
+	 */
+	private function get_redirect_fingerprint( $order, $shipping_reference ) {
+		return md5(
+			wp_json_encode(
+				array(
+					'items'    => Qliro_One_Helper_Order::get_order_items( $order->get_id() ),
+					'customer' => Qliro_One_Helper_Customer::get_customer_information( $order ),
+					'shipping' => $shipping_reference,
+				)
+			)
+		);
+	}
+
+	/**
+	 * Get the logo shown next to the payment method title in the checkout.
+	 *
+	 * @return string
+	 */
+	public function get_icon() {
+		$logo_url = $this->get_option( 'checkout_logo', '' );
+
+		if ( empty( $logo_url ) ) {
+			return parent::get_icon();
+		}
+
+		$width = absint( $this->get_option( 'checkout_logo_width', '' ) );
+		$style = $width > 0 ? sprintf( ' style="max-width:%dpx"', $width ) : '';
+		$icon  = sprintf( '<img src="%s" alt="%s"%s />', esc_url( $logo_url ), esc_attr( $this->get_title() ), $style );
+
+		return apply_filters( 'woocommerce_gateway_icon', $icon, $this->id );
 	}
 
 	/** Process refund request.
@@ -437,7 +575,11 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 			set_transient( 'qliro_checkout_settings_page_config', $args, 60 * 60 * 24 ); // 24 hours lifetime.
 		}
 
-		return json_decode( $args, true );
+		$decoded_args                        = json_decode( $args, true );
+		$decoded_args['styled_output']       = true;
+		$decoded_args['settings_navigation'] = true;
+
+		return $decoded_args;
 	}
 
 	/**
@@ -448,16 +590,9 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 	public function update_conditional_settings() {
 		$settings = get_option( 'woocommerce_qliro_one_settings', array() );
 
-		// If all locations are set to none, disable the banner widget.
-		$banner_cart_location = sanitize_text_field( $settings['banner_widget_cart_placement_location'] ?? 'woocommerce_cart_collaterals' );
-		$banner_location      = sanitize_text_field( $settings['banner_widget_placement_location'] ?? 'none' );
-		$banner_enabled       = ( 'none' === $banner_cart_location && 'none' === $banner_location ) ? 'no' : 'yes';
-		update_option( 'woocommerce_qliro_one_banner_widget_enabled', $banner_enabled );
-
-		// If the payment widget location is set to none, disable the payment widget.
-		$payment_location = sanitize_text_field( $settings['payment_widget_placement_location'] ?? '15' );
-		$payment_enabled  = ( 'none' === $payment_location ) ? 'no' : 'yes';
-		update_option( 'woocommerce_qliro_one_payment_widget_enabled', $payment_enabled );
+		// Written by 1.12.0 but never read; the widgets now use the placement settings.
+		delete_option( 'woocommerce_qliro_one_banner_widget_enabled' );
+		delete_option( 'woocommerce_qliro_one_payment_widget_enabled' );
 
 		$om_advanced_settings = sanitize_text_field( $settings['om_advanced_settings'] ?? 'no' );
 

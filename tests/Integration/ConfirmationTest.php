@@ -117,6 +117,101 @@ class ConfirmationTest extends IntegrationTestCase {
 		$this->assertSame( 'pending', $this->statusOf( $order ) );
 	}
 
+	/**
+	 * The order's own shipping address is never replaced, but one that differs in Qliro is noted for the merchant.
+	 *
+	 * @dataProvider provide_qliro_shipping_addresses
+	 */
+	public function test_a_differing_shipping_address_in_qliro_is_noted( array $qliro_address, bool $redirect, bool $shipped, bool $expect_note ): void {
+		$order = $this->havePlacedOrder(
+			[
+				'shipping_address' => $this->swedishAddress(),
+				'shipping'         => $shipped ? [ 'total' => '0.00' ] : null,
+			]
+		);
+		if ( $redirect ) {
+			$this->havePaidOnPaymentPage( $order );
+		}
+		$qliro_order = [
+			'MerchantReference' => $order->get_order_number(),
+			'ShippingAddress'   => array_merge( $this->qliroAddress(), $qliro_address ),
+		];
+		$this->willRetrieveAdminOrder( $qliro_order );
+		$this->willRetrieveAdminOrder( $qliro_order );
+
+		$this->assertTrue( qliro_confirm_order( $order ) );
+
+		$order = $this->reload( $order );
+		$this->assertSame( 'Storgatan 1', $order->get_shipping_address_1() );
+		if ( $expect_note ) {
+			$this->assertOrderHasNote( $order, 'The shipping address in Qliro (Karl Karlsson, Lillgatan 5, 411 06 Göteborg) differs' );
+		} else {
+			$this->assertOrderHasNoNote( $order, 'differs from the order' );
+		}
+	}
+
+	/** @return array<string, array{array, bool, bool, bool}> */
+	public function provide_qliro_shipping_addresses(): array {
+		return [
+			'same address'                    => [ [], true, true, false ],
+			'same address, other case/spaces' => [ [ 'Street' => 'STORGATAN  1', 'PostalCode' => '41106' ], true, true, false ],
+			'other street'                    => [ [ 'Street' => 'Lillgatan 5' ], true, true, true ],
+			'embedded checkout'               => [ [ 'Street' => 'Lillgatan 5' ], false, true, false ],
+			'nothing to ship'                 => [ [ 'Street' => 'Lillgatan 5' ], true, false, false ],
+		];
+	}
+
+	public function test_missing_addresses_are_filled_in_from_qliro(): void {
+		$order = $this->havePlacedOrder(
+			[
+				'billing'  => [],
+				'shipping' => [ 'total' => '0.00' ],
+			]
+		);
+		$order->set_billing_first_name( 'Kalle' );
+		$this->havePaidOnPaymentPage( $order );
+		$qliro_order = [
+			'MerchantReference' => $order->get_order_number(),
+			'BillingAddress'    => $this->qliroAddress( [ 'CareOf' => 'c/o Svensson', 'Street2' => 'Lgh 1102' ] ),
+			'ShippingAddress'   => $this->qliroAddress( [ 'Street' => 'Lillgatan 5' ] ),
+		];
+		$this->willRetrieveAdminOrder( $qliro_order );
+		$this->willRetrieveAdminOrder( $qliro_order );
+
+		$this->assertTrue( qliro_confirm_order( $order ) );
+
+		$order = $this->reload( $order );
+		$this->assertSame( 'Kalle', $order->get_billing_first_name(), 'A field the order already has is kept.' );
+		$this->assertSame( 'Storgatan 1', $order->get_billing_address_1() );
+		$this->assertSame( 'c/o Svensson Lgh 1102', $order->get_billing_address_2() );
+		$this->assertSame( 'SE', $order->get_billing_country() );
+		$this->assertSame( 'Lillgatan 5', $order->get_shipping_address_1() );
+		$this->assertOrderHasNote( $order, 'The order had no billing address' );
+		$this->assertOrderHasNote( $order, 'The order had no shipping address' );
+		$this->assertOrderHasNoNote( $order, 'differs from the order' );
+	}
+
+	/** A Qliro address matching swedishAddress(). */
+	private function qliroAddress( array $overrides = [] ): array {
+		return array_merge(
+			[
+				'FirstName'   => 'Karl',
+				'LastName'    => 'Karlsson',
+				'Street'      => 'Storgatan 1',
+				'PostalCode'  => '411 06',
+				'City'        => 'Göteborg',
+				'CountryCode' => 'SE',
+			],
+			$overrides
+		);
+	}
+
+	/** Marks the order as sent to Qliro's payment page, as the redirect flow and pay for order do. */
+	private function havePaidOnPaymentPage( \WC_Order $order ): void {
+		$order->update_meta_data( '_qliro_one_hpp_url', 'https://pay.qliro.com/link' );
+		$order->save();
+	}
+
 	/** A gateway order for 2 x 100.00 + 25% VAT (250.00), placed but not yet confirmed. */
 	private function havePlacedOrder( array $args = [] ): \WC_Order {
 		return $this->haveGatewayOrder(

@@ -93,6 +93,8 @@ class Qliro_One_Request_Create_Order extends Qliro_One_Request_Post {
 			'AvailableShippingMethods'             => Qliro_One_Helper_Shipping_Methods::get_shipping_methods(),
 		);
 
+		$body = Qliro_One_Helper_Loyalty::maybe_add_loyalty_configuration( $body );
+
 		if ( ! empty( $this->get_enforced_juridicial_type() ) ) {
 			$body['EnforcedJuridicalType'] = $this->get_enforced_juridicial_type();
 		}
@@ -168,6 +170,7 @@ class Qliro_One_Request_Create_Order extends Qliro_One_Request_Post {
 			'MerchantConfirmationUrl'              => $merchant_urls['confirmation'],
 			'MerchantCheckoutStatusPushUrl'        => $merchant_urls['push'],
 			'MerchantOrderManagementStatusPushUrl' => $merchant_urls['om_push'],
+			'MerchantNotificationUrl'              => $merchant_urls['notifications'],
 			'MerchantTermsUrl'                     => get_permalink( wc_get_page_id( 'terms' ) ),
 			'MerchantIntegrityPolicyUrl'           => $this->get_integrity_url(),
 			'AskForNewsletterSignup'               => $this->get_ask_for_newsletter(),
@@ -190,10 +193,14 @@ class Qliro_One_Request_Create_Order extends Qliro_One_Request_Post {
 
 		// Remove any empty values from the body.
 		$body = array_filter( $body );
+		$body = Qliro_One_Helper_Loyalty::maybe_add_loyalty_configuration( $body );
 
 		$customer_information = Qliro_One_Helper_Customer::get_customer_information( $order, $this->get_enforced_juridicial_type() );
 		if ( ! empty( $customer_information ) ) {
-			$body['CustomerInformation'] = $customer_information;
+			$customer_information['LockCustomerAddress']      = true;
+			$customer_information['LockCustomerEmail']        = true;
+			$customer_information['LockCustomerMobileNumber'] = true;
+			$body['CustomerInformation']                      = $customer_information;
 		}
 
 		// Only ever send the flag when it is enabled, since Qliro treats its absence as disabled.

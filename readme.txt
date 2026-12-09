@@ -3,11 +3,11 @@ Contributors: krokedil
 Tags: woocommerce, qliro, ecommerce, checkout, payment-gateway
 Donate link: https://krokedil.com
 Requires at least: 5.9
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 5.0.0
-WC tested up to: 11.2.1
-Stable tag: 2.5.2
+WC tested up to: 11.3.1
+Stable tag: 2.6.0
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -67,6 +67,16 @@ Support for this plugin is handled via support@qliro.com.
 3. The Qliro order metabox on the WooCommerce order edit page.
 
 == Changelog ==
+= 2026-12-09    - version 2.6.0 =
+* Feature       - Added a new "Checkout flow" setting with a redirect option. In redirect mode, Qliro is listed as a regular payment method, and the customer is sent to Qliro's payment page to pay. A new "Payment method logo" setting, with an optional max width, sets the logo shown next to the payment method in the checkout.
+* Feature       - Customers can now sign up for the store's loyalty program in the Qliro checkout, through the Voyado or Klaviyo integration set up for the store's Qliro account. Turn it on with the new `qliro_loyalty_configuration` filter.
+* Tweak         - Settings page design arguments are now defined directly within the plugin, rather than in the external configuration file.
+* Fix           - Paid orders are no longer set to On hold when the capture runs while Qliro is still processing another transaction on the order, which could happen with invoice payments when the capture status is Processing. The capture is now retried up to five times, 30 seconds apart, andthe order is set to On hold only if every retry fails.
+* Fix           - The payment and banner widgets are now shown on product and cart pages according to their placement settings, instead of only through shortcodes.
+* Fix           - The "Payment widget condensed copy" setting now takes effect. Previously the payment widget always showed the full-length copy, even with "Display with a condensed and shorter copy" ticked.
+* Fix           - Order lines sent to Qliro from an existing order (renewals, captures, order updates, discounts and upsells) now send the VAT rate as a percentage, e.g. 25.00. Previously the rate was sent 100 times too high, e.g. 2500.00.
+* Fix           - The payment widget shortcode now reads its amount as a number in the store's price format, so "1299,50" works on stores that use a decimal comma. Other content in the amount could previously add markup or script to the page.
+
 = 2026-11-16    - version 2.5.2 =
 * Misc          - Replaced the old Jest end-to-end setup with Codeception test suites (Integration, Harness and EndToEnd) and a pull request workflow that runs them. No change to the plugin itself.
 * Fix           - Shipping prices that change after the checkout has loaded are now sent to Qliro. Rates repriced by a third-party shipping plugin could previously leave Qliro holding the original price, which made the capture fail.
