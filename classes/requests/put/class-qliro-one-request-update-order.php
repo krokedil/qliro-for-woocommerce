@@ -43,6 +43,8 @@ class Qliro_One_Request_Update_Order extends Qliro_One_Request_Put {
 			'AvailableShippingMethods' => Qliro_One_Helper_Shipping_Methods::get_shipping_methods(),
 		);
 
+		$body = Qliro_One_Helper_Loyalty::maybe_add_loyalty_configuration( $body );
+
 		$additional_header = $this->settings['shipping_additional_header'];
 		if ( ! empty( $additional_header ) ) {
 			$body['shippingadditionalheader'] = trim( mb_substr( $additional_header, 0, 300 ) );
