@@ -15,7 +15,7 @@ trait CanInterceptHttp {
 	private $interceptedHttpRequests = [];
 
 	/**
-	 * Responses queued by willRespondWith(), consumed in order.
+	 * Responses queued by willRespondWith() and willTimeOut(), consumed in order.
 	 *
 	 * @var array<int, array>
 	 */
@@ -85,6 +85,14 @@ trait CanInterceptHttp {
 			$status,
 			$url_contains
 		);
+	}
+
+	/** Queues a transport failure, the way WordPress reports a timeout. */
+	protected function willTimeOut( string $url_contains ): void {
+		$this->queuedHttpResponses[] = [
+			'url_contains' => $url_contains,
+			'response'     => new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ),
+		];
 	}
 
 	/** Every request intercepted so far. */
