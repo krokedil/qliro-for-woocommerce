@@ -1,0 +1,4 @@
+Type: Fix
+Needs Documentation: no
+
+Partial refunds with an amount but no quantity on a product are now stopped with an error instead of being reported as refunded while Qliro only returned the shipping.
