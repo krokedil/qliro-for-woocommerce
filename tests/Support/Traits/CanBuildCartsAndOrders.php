@@ -347,8 +347,11 @@ trait CanBuildCartsAndOrders {
 		$order->update_meta_data( '_qliro_order_sync_enabled', 'yes' );
 	}
 
-	/** Refunds order items, the way "Refund" in wp-admin does. */
-	protected function haveRefundForItems( \WC_Order $order, array $item_ids = [], string $reason = '', array $quantities = [] ): \WC_Order_Refund {
+	/**
+	 * Refunds order items, the way "Refund" in wp-admin does. `$shares` sets the part of
+	 * a line's total to refund, independent of its quantity, as a merchant typing an amount does.
+	 */
+	protected function haveRefundForItems( \WC_Order $order, array $item_ids = [], string $reason = '', array $quantities = [], array $shares = [] ): \WC_Order_Refund {
 		if ( empty( $item_ids ) ) {
 			$item_ids = array_keys( $order->get_items( [ 'line_item', 'shipping', 'fee' ] ) );
 		}
@@ -360,7 +363,7 @@ trait CanBuildCartsAndOrders {
 			$item      = $order->get_item( $item_id );
 			$ordered   = max( 1, (int) $item->get_quantity() );
 			$quantity  = $quantities[ $item_id ] ?? $ordered;
-			$proportion = $quantity / $ordered;
+			$proportion = $shares[ $item_id ] ?? $quantity / $ordered;
 
 			$tax = array_map(
 				static function ( $value ) use ( $proportion ) {

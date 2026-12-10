@@ -225,6 +225,64 @@ class OrderManagementTest extends IntegrationTestCase {
 		$this->assertOrderHasNote( $order, 'Failed to refund the order with Qliro: Return amount exceeds captured amount' );
 	}
 
+	public function test_a_refund_amount_on_an_item_without_a_quantity_is_stopped(): void {
+		$order = $this->haveCapturedOrder( [ 'shipping' => [ 'total' => '50.00' ] ] );
+		$this->willRetrieveCapturedAdminOrder();
+		$this->willRefund();
+
+		[ $product_id, $shipping_id ] = array_keys( $order->get_items( [ 'line_item', 'shipping' ] ) );
+		$refund = $this->haveRefundForItems( $order, [ $product_id, $shipping_id ], '', [ $product_id => 0 ], [ $product_id => 0.5 ] );
+		$result = QLIRO_WC()->order_management->refund( $order->get_id(), $refund->get_amount() );
+
+		$this->assertWpErrorCode( 'qliro_one_refund_missing_quantity', $result );
+		$this->assertGatewayRequestCount( 0, 'ReturnItems', 'Qliro would only have returned the shipping.' );
+		$this->assertOrderHasNote( $order, 'Gateway order product' );
+	}
+
+	public function test_a_partial_amount_with_a_calculated_return_fee_returns_the_whole_item(): void {
+		$this->setGatewaySettings( array_merge( get_option( self::GATEWAY_SETTINGS_OPTION, [] ), [ 'calculate_return_fee' => 'yes' ] ) );
+		$order = $this->haveCapturedOrder();
+		$this->willRetrieveCapturedAdminOrder();
+		$this->willRefund();
+
+		$product_id = array_key_first( $order->get_items() );
+		$refund     = $this->haveRefundForItems( $order, [ $product_id ], '', [ $product_id => 1 ], [ $product_id => 0.25 ] );
+		$result     = QLIRO_WC()->order_management->refund( $order->get_id(), $refund->get_amount() );
+
+		$this->assertTrue( $result );
+		$return = $this->gatewayRequestTo( 'ReturnItems' )['json']['Returns'][0];
+		$this->assertSame( 1, $return['OrderItems'][0]['Quantity'] );
+		$this->assertEquals( 125, $return['OrderItems'][0]['PricePerItemIncVat'] );
+		$this->assertSame( 'return-fee-calculated', $return['Fees'][0]['MerchantReference'] );
+		$this->assertEquals( 62.5, $return['Fees'][0]['PricePerItemIncVat'] );
+	}
+
+	public function test_an_order_without_transaction_data_is_refunded_once(): void {
+		$order = $this->haveCapturedOrder();
+		$this->willTimeOut( 'adminapi/v2/orders/' );
+		$this->willRefund();
+
+		$refund = $this->haveRefundForItems( $order );
+		$result = QLIRO_WC()->order_management->refund( $order->get_id(), $refund->get_amount() );
+
+		$this->assertTrue( $result );
+		$this->assertGatewayRequestCount( 1, 'ReturnItems', 'The legacy refund must not be followed by a second return.' );
+	}
+
+	public function test_a_refund_qliro_would_not_return_in_full_is_stopped(): void {
+		$order = $this->haveCapturedOrder();
+		$this->willRetrieveCapturedAdminOrder();
+		$this->willRefund();
+
+		$refund = wc_create_refund( [ 'order_id' => $order->get_id(), 'amount' => 100 ] );
+		$result = QLIRO_WC()->order_management->refund( $order->get_id(), $refund->get_amount() );
+
+		$this->assertWpErrorCode( 'qliro_one_refund_amount_mismatch', $result );
+		$this->assertGatewayRequestCount( 0, 'ReturnItems', 'An amount without items returns nothing at Qliro.' );
+		$this->assertOrderHasNote( $order, 'Failed to refund the order with Qliro' );
+		$this->assertFalse( (bool) $this->reload( $order )->get_meta( '_qliro_order_refunded' ) );
+	}
+
 	/** @dataProvider provide_refundable_states */
 	public function test_the_gateway_only_offers_refunds_for_captured_orders( bool $captured, string $sync, bool $expected ): void {
 		$order = $captured ? $this->haveCapturedOrder() : $this->haveCapturableGatewayOrder();
@@ -244,8 +302,8 @@ class OrderManagementTest extends IntegrationTestCase {
 	}
 
 	/** A paid, fully captured, completed gateway order (2 x 100.00 + 25% VAT). */
-	private function haveCapturedOrder(): \WC_Order {
-		$order = $this->haveCapturableGatewayOrder();
+	private function haveCapturedOrder( array $args = [] ): \WC_Order {
+		$order = $this->haveCapturableGatewayOrder( $args );
 		$order->update_meta_data( '_qliro_order_captured', '1111111' );
 		$order->save();
 
@@ -253,6 +311,22 @@ class OrderManagementTest extends IntegrationTestCase {
 		$order->update_status( 'completed' );
 
 		return $order;
+	}
+
+	/** An admin order whose capture 1111111 holds the product (x2) and the flat rate shipping. */
+	private function willRetrieveCapturedAdminOrder(): void {
+		$this->willRetrieveAdminOrder(
+			[
+				'PaymentTransactions' => [
+					$this->qliroTransaction(),
+					$this->qliroTransaction( [ 'PaymentTransactionId' => 1111111, 'Type' => 'Capture' ] ),
+				],
+				'OrderItemActions'    => [
+					[ 'Id' => 1, 'PaymentTransactionId' => 1111111, 'MerchantReference' => 'gateway-order-product', 'Type' => 'Product', 'Quantity' => 2 ],
+					[ 'Id' => 2, 'PaymentTransactionId' => 1111111, 'MerchantReference' => 'flat_rate:1', 'Type' => 'Shipping', 'Quantity' => 1 ],
+				],
+			]
+		);
 	}
 
 	/** @return array<string, scalar> */

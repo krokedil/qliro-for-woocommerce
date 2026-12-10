@@ -379,6 +379,19 @@ class Qliro_One_Order_Management {
 		$refund_order_id = $order->get_refunds()[0]->get_id();
 		$refund_order    = wc_get_order( $refund_order_id );
 
+		// Qliro returns whole items, so an amount entered without a quantity would be dropped from the return.
+		$items_without_quantity = self::get_refund_items_without_quantity( $refund_order );
+		if ( ! empty( $items_without_quantity ) ) {
+			$message = sprintf(
+				// translators: %s is a comma separated list of product names.
+				__( 'A refund amount was entered without a quantity for: %s. Qliro refunds whole items, so enter the quantity being returned. To refund less than the item price, charge the difference as a return fee.', 'qliro-for-woocommerce' ),
+				implode( ', ', $items_without_quantity )
+			);
+			// translators: %s is the reason the refund was stopped.
+			$order->add_order_note( sprintf( __( 'Failed to refund the order with Qliro: %s', 'qliro-for-woocommerce' ), $message ) );
+			return new WP_Error( 'qliro_one_refund_missing_quantity', $message );
+		}
+
 		// Read the Qliro order first to ensure we have the latest transaction data before proceeding.
 		$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
 		QLIRO_WC()->api->get_qliro_one_admin_order( $qliro_order_id, $order );
@@ -386,9 +399,9 @@ class Qliro_One_Order_Management {
 		// If we have the metadata '_qliro_payment_transactions' stored, we can just create a refund normally. Otherwise we will need to use the legacy version.
 		if ( empty( $order->get_meta( '_qliro_payment_transactions' ) ) ) {
 			$did_refund = $this->process_legacy_refund( $order, $refund_order, $amount, $return_fees );
+		} else {
+			$did_refund = $this->create_refund( $order, $amount, $refund_order_id, '', array(), $return_fees );
 		}
-
-		$did_refund = $this->create_refund( $order, $amount, $refund_order_id, '', array(), $return_fees );
 
 		if ( true === $did_refund ) {
 			$order->update_meta_data( '_qliro_order_refunded', true );
@@ -396,6 +409,30 @@ class Qliro_One_Order_Management {
 		}
 
 		return $did_refund;
+	}
+
+	/**
+	 * Get the names of the refunded products that have an amount but no quantity.
+	 *
+	 * @param WC_Order_Refund $refund_order The refund order.
+	 * @return string[]
+	 */
+	public static function get_refund_items_without_quantity( $refund_order ) {
+		$names = array();
+
+		/**
+		 * The refunded product lines.
+		 *
+		 * @var WC_Order_Item_Product $refund_item
+		 */
+		foreach ( $refund_order->get_items( 'line_item' ) as $refund_item ) {
+			$amount = abs( (float) $refund_item->get_total() + (float) $refund_item->get_total_tax() );
+			if ( 0 === absint( $refund_item->get_quantity() ) && $amount > 0 ) {
+				$names[] = $refund_item->get_name();
+			}
+		}
+
+		return $names;
 	}
 
 	/**
@@ -494,7 +531,7 @@ class Qliro_One_Order_Management {
 			preg_match_all( '/(?:Evaluation,\s*|Message:\s*)(.*?)(?=(Evaluation,|Property: |$))/s', $response->get_error_message(), $matches );
 
 			// translators: %s is the error message from Qliro (if any).
-			$note = sprintf( __( 'Failed to refund the order with Qliro%s', 'qliro-for-woocommerce' ), isset( $matches[1] ) ? ': ' . trim( implode( ' ', $matches[1] ) ) : $response->get_error_message() );
+			$note = sprintf( __( 'Failed to refund the order with Qliro%s', 'qliro-for-woocommerce' ), ': ' . ( ! empty( $matches[1] ) ? trim( implode( ' ', $matches[1] ) ) : $response->get_error_message() ) );
 			$order->add_order_note( $note );
 			$response->errors[ $response->get_error_code() ] = array( $note );
 			return $response;
