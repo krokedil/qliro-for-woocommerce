@@ -123,18 +123,16 @@ class Qliro_One_Request_Return_Items extends Qliro_One_Request_Post {
 		// If we failed to convert the order items to returns, use the old logic to send the returns in a single return.
 		if ( empty( $returns ) ) {
 			$order_items = ! empty( $items ) ? $order_data->get_return_items_from_items( $items, $refund_order_id ) : $order_data->get_return_items( $refund_order_id );
-			$returns = array(
+			$returns     = array(
 				array(
 					'PaymentTransactionId' => $capture_transaction_id,
 					'OrderItems'           => $order_items,
 					'Fees'                 => $return_fees,
 				),
 			);
-		} else {
+		} elseif ( ! empty( $return_fees ) ) {
 			// If we have split returns, we need to add the fees to the first return only.
-			if ( ! empty( $return_fees ) ) {
-				$returns[0]['Fees'] = $return_fees;
-			}
+			$returns[0]['Fees'] = $return_fees;
 		}
 
 		return array(
