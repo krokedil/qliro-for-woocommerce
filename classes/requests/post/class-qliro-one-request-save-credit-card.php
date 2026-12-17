@@ -94,7 +94,7 @@ class Qliro_One_Request_Save_Credit_Card extends Qliro_One_Request_Post {
 			'Customer'                       => array(
 				'PersonalNumber' => $personal_number,
 				'Email'          => $subscription->get_billing_email(),
-				'JuridicalType'  => empty( $subscription->get_billing_company() ) ? 'Physical' : 'Company',
+				'JuridicalType'  => Qliro_One_Helper_Customer::get_saved_juridical_type( $subscription ),
 				'MobileNumber'   => $subscription->get_billing_phone(),
 			),
 		);
