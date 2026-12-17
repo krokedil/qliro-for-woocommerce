@@ -1,0 +1,4 @@
+Type: Fix
+Needs Documentation: no
+
+Orders paid in Qliro but not yet confirmed in WooCommerce are now confirmed when the customer reaches the order received page, instead of staying pending until the checkout push arrives.
