@@ -92,7 +92,7 @@ class Qliro_One_Request_Create_Merchant_Payment extends Qliro_One_Request_Post {
 			$body['Customer'] = array(
 				'PersonalNumber' => $order->get_meta( '_qliro_personal_number' ) ?? '',
 				'Email'          => $order->get_billing_email(),
-				'JuridicalType'  => empty( $order->get_billing_company() ) ? 'Physical' : 'Company',
+				'JuridicalType'  => Qliro_One_Helper_Customer::get_saved_juridical_type( $order ),
 				'MobileNumber'   => $order->get_billing_phone(),
 			);
 		}

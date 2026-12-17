@@ -44,6 +44,28 @@ class Qliro_One_Helper_Customer {
 	}
 
 	/**
+	 * Get the juridical type Qliro returned when the order was placed, for requests made without the customer.
+	 *
+	 * @param WC_Order $order The order, subscription or renewal order.
+	 *
+	 * @return string Physical or Company.
+	 */
+	public static function get_saved_juridical_type( $order ) {
+		$juridical_type = $order->get_meta( '_qliro_juridical_type' );
+
+		if ( empty( $juridical_type ) && $order instanceof WC_Subscription ) {
+			$parent         = $order->get_parent();
+			$juridical_type = ! empty( $parent ) ? $parent->get_meta( '_qliro_juridical_type' ) : '';
+		}
+
+		if ( in_array( $juridical_type, array( 'Physical', 'Company' ), true ) ) {
+			return $juridical_type;
+		}
+
+		return empty( $order->get_billing_company() ) ? 'Physical' : 'Company';
+	}
+
+	/**
 	 * Get the juridical type of the customer.
 	 *
 	 * @param WC_Customer|WC_Order $source The customer or order to read the data from.
