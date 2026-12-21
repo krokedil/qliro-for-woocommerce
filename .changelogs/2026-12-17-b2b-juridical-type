@@ -1,0 +1,4 @@
+Type: Fix
+Needs Documentation: no
+
+Business customers' subscriptions can now add or update a card, and renew by invoice, when the Company name checkout field is hidden.

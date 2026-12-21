@@ -299,6 +299,17 @@ function qliro_confirm_order( $order ) {
 						// If the personal number is not empty, we store it in the WooCommerce order.
 						$order->update_meta_data( '_qliro_personal_number', $personal_number );
 					}
+
+					// Store whether the customer is a company, since billing_company is missing when the merchant hides the field.
+					$juridical_type = $qliro_order['Customer']['JuridicalType'] ?? '';
+					if ( in_array( $juridical_type, array( 'Physical', 'Company' ), true ) ) {
+						foreach ( $subscriptions as $subscription ) {
+							$subscription->update_meta_data( '_qliro_juridical_type', $juridical_type );
+							$subscription->save();
+						}
+
+						$order->update_meta_data( '_qliro_juridical_type', $juridical_type );
+					}
 				}
 			}
 		}
