@@ -364,8 +364,8 @@ class Qliro_One_Gateway extends WC_Payment_Gateway {
 		$qliro_order_id = $order->get_meta( '_qliro_one_order_id' );
 		$qliro_order    = qliro_get_thankyou_page_qliro_order( $qliro_order_id );
 		$order          = wc_get_order( $order_id );
-		// Check if the order has been confirmed already.
-		if ( ! empty( $order->get_date_paid() ) ) {
+		// Fallback for when neither the confirmation page nor the checkout push has confirmed the order yet.
+		if ( empty( $order->get_date_paid() ) ) {
 			$result = qliro_confirm_order( $order );
 
 			if ( $result ) {
